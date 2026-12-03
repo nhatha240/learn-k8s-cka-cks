@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck source=../../../lib/question.sh
 . /opt/lab/lib/question.sh
-arg() { grep -oE -- "--$1=[^ ]+" <<<"$(pgrep -a kube-apiserver)" | head -1 | cut -d= -f2-; }
+arg() { grep -oE -- "--$1=[^ ]+" <<<"$(pgrep -af '^kube-apiserver ')" | head -1 | cut -d= -f2-; }
 api_up() { [[ $(k get --raw /readyz --request-timeout=5s 2>/dev/null) == ok ]]; }
 authz_ok() { [[ $(arg authorization-mode) == Node,RBAC ]]; }
 nr_on() { [[ ,$(arg enable-admission-plugins), == *,NodeRestriction,* ]]; }

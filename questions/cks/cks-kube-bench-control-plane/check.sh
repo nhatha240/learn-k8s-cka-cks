@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck source=../../../lib/question.sh
 . /opt/lab/lib/question.sh
-running_with() { grep -q -- "$2" <<<"$(pgrep -a "$1")"; }
+running_with() { grep -q -- "$2" <<<"$(pgrep -af "^$1 ")"; }
 closed_from_worker() { ! on_node lab-main-w1 "curl -sk -m 4 -o /dev/null https://lab-main-cp:$1/healthz"; }
 local_ok() { [[ $(curl -sk -m 4 "https://127.0.0.1:$1/healthz") == ok ]]; }
 ready() { [[ $(k get pod -n kube-system "$1-lab-main-cp" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}') == True ]]; }

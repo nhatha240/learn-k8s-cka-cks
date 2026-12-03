@@ -18,5 +18,5 @@ grep -q 'name: audit-policy$' $MANIFEST || {
   sed -i '/^    volumeMounts:$/a\    - mountPath: $POLDIR\n      name: audit-policy\n      readOnly: true\n    - mountPath: $LOGDIR\n      name: audit-log' $MANIFEST
   sed -i '/^  volumes:$/a\  - hostPath:\n      path: $POLDIR\n      type: DirectoryOrCreate\n    name: audit-policy\n  - hostPath:\n      path: $LOGDIR\n      type: DirectoryOrCreate\n    name: audit-log' $MANIFEST
 }"
-api_up() { [[ $(k get --raw /readyz --request-timeout=5s 2>/dev/null) == ok ]] && grep -q -- '--audit-policy-file' <<<"$(pgrep -a kube-apiserver)"; }
+api_up() { [[ $(k get --raw /readyz --request-timeout=5s 2>/dev/null) == ok ]] && grep -q -- '--audit-policy-file' <<<"$(pgrep -af '^kube-apiserver ')"; }
 eventually 300 api_up

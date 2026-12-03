@@ -9,7 +9,7 @@ lab_ns "$NS"
 d=$(answer_dir); rm -f "$d/deployment.txt"
 for n in lab-main-w1 lab-main-w2; do falco_reset "$n"; done
 for dname in cart catalog reviews search; do
-  if [[ $dname == "$BAD" ]]; then script="while true; do cat $FILE >/dev/null 2>&1; sleep 10; done"
+  if [[ $dname == "$BAD" ]]; then script="[ -e $FILE ] || echo 'lab:x:0:0' > $FILE; while true; do cat $FILE >/dev/null 2>&1; sleep 10; done"
   else script="while true; do cat /etc/hostname >/dev/null; sleep 10; done"; fi
   payload=$(printf '%s' "$script" | base64 -w0)
   k apply -n "$NS" -f - >/dev/null <<YAML

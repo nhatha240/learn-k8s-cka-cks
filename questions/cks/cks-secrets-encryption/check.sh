@@ -8,7 +8,7 @@ etcd_val() {   # first bytes of the raw etcd value of a secret
 }
 encrypted() { grep -q "^k8s:enc:$MODE:v1:$KEYNAME:" <<<"$(etcd_val "$1" "$2")"; }
 api_up() { [[ $(k get --raw /readyz --request-timeout=5s 2>/dev/null) == ok ]]; }
-flag_set() { grep -q -- "--encryption-provider-config=$ENC" <<<"$(pgrep -a kube-apiserver)"; }
+flag_set() { grep -q -- "--encryption-provider-config=$ENC" <<<"$(pgrep -af '^kube-apiserver ')"; }
 identity_last() { on_node lab-main-cp "grep -E '^[[:space:]]*-[[:space:]]*(identity|aescbc|secretbox|aesgcm|kms)' $ENC | tail -1 | grep -q identity"; }
 new_encrypted() { local n="lab-probe-$LAB_SEED"; k create secret generic "$n" -n "$NS" --from-literal=a=b >/dev/null 2>&1; encrypted "$NS" "$n"; local r=$?; k delete secret "$n" -n "$NS" >/dev/null 2>&1; return $r; }
 still_readable() { [[ $(k get secret "$SEC" -n "$NS" -o jsonpath='{.data.value}' | base64 -d) == "plain-$LAB_SEED" ]]; }

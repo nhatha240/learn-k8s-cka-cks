@@ -124,11 +124,11 @@ Pass marks: CKA 66%, CKS 67%. An exam has 16-17 questions and lasts 2h.
   storageclass-default (WaitForFirstConsumer: wait for Bound), and a random SAFETY ABORT in lib/safety.sh
   (`kubectl ... | grep -q` under pipefail). Host->VM copies now use scp (`vm_copy`): multipassd's own ssh broke
   ("No route to host") while plain ssh kept working.
-- [~] 4. CKS bank (2026-12-04): all 35 questions written (cluster-setup 5, cluster-hardening 5, system-hardening 4,
-  microservice 7, supply-chain 7, monitoring 7), shellcheck-clean. CKS tools installed on lab-main by `lab up`
-  (cluster/node/cks-tools.sh: falco 0.45.2 modern_ebpf + gVisor + strace + bzip2 on workers, trivy + DB on the CP,
-  kube-bench everywhere) and saved in the `clean` snapshot. Selftest: cks-binary-verify and cks-sa-token-automount
-  pass; the other 33 are running. Falco's default output includes container_id and k8s_pod_name.
+- [x] 4. CKS bank (2026-12-04): all 35 questions pass `lab selftest` (every FAULT/MODE variant); counts 5/5/4/7/7/7
+  match the 15/15/10/20/20/20 weights. CKS tools installed on lab-main by `lab up` (cluster/node/cks-tools.sh:
+  falco 0.45.2 modern_ebpf + gVisor (runsc, shim AND gvisor-bin/ sidecars) + strace + bzip2 on workers, trivy + DB on
+  the CP, kube-bench everywhere) and saved in the `clean` snapshot. Falco's default output includes container_id
+  and k8s_pod_name. Use `pgrep -af '^<name> '`: plain pgrep matches only 15 chars (kube-controller-manager never).
 - [x] 5. Exam mode + grading + stats (2026-12-03): `lab exam|time|flag|stats`, domain breakdown, pass/fail,
   history JSON. Covered by `make test`. Not yet run as a full 17-task exam on the cluster.
 - [x] 6. Web UI (2026-12-03): `lab web`. Checked in Chrome (1440/1280/375, light + dark) against a fake session

@@ -77,10 +77,12 @@ EOF
   systemctl is-active --quiet falco || systemctl restart falco
 
   # --- gVisor ---
-  if ! grep -q "release-$GVISOR_RELEASE\|$GVISOR_RELEASE" <<<"$(/usr/local/bin/runsc --version 2>/dev/null)"; then
+  # runsc needs its sidecars (gvisor_sentry, ...) in gvisor-bin/ next to it
+  if ! grep -q "$GVISOR_RELEASE" <<<"$(/usr/local/bin/runsc --version 2>/dev/null)" || [[ ! -x /usr/local/bin/gvisor-bin/gvisor_sentry ]]; then
     fetch "https://storage.googleapis.com/gvisor/releases/release/$GVISOR_RELEASE/$UARCH/gvisor.tar.bz2" "$W/gvisor.tbz" "$(sha GVISOR)"
-    tar -C "$W" -xjf "$W/gvisor.tbz" runsc containerd-shim-runsc-v1
+    tar -C "$W" -xjf "$W/gvisor.tbz"
     install -m 0755 "$W/runsc" "$W/containerd-shim-runsc-v1" /usr/local/bin/
+    rm -rf /usr/local/bin/gvisor-bin && cp -a "$W/gvisor-bin" /usr/local/bin/gvisor-bin && chmod -R a+rX /usr/local/bin/gvisor-bin
   fi
   cfg=/etc/containerd/config.toml
   if ! grep -q "containerd.runtimes.runsc\]" "$cfg"; then

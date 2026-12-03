@@ -20,7 +20,7 @@ grep -q 'name: enc$' $MANIFEST || {
   sed -i '/^    volumeMounts:$/a\    - mountPath: $ENCDIR\n      name: enc\n      readOnly: true' $MANIFEST
   sed -i '/^  volumes:$/a\  - hostPath:\n      path: $ENCDIR\n      type: DirectoryOrCreate\n    name: enc' $MANIFEST
 }"
-api_up() { [[ $(k get --raw /readyz --request-timeout=5s 2>/dev/null) == ok ]] && grep -q -- '--encryption-provider-config' <<<"$(pgrep -a kube-apiserver)"; }
+api_up() { [[ $(k get --raw /readyz --request-timeout=5s 2>/dev/null) == ok ]] && grep -q -- '--encryption-provider-config' <<<"$(pgrep -af '^kube-apiserver ')"; }
 eventually 300 api_up
 sleep 10
 k get secrets -n "$NS" -o json | k replace -f - >/dev/null

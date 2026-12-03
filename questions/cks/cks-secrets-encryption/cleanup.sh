@@ -2,7 +2,7 @@
 # shellcheck source=../../../lib/question.sh
 . /opt/lab/lib/question.sh
 api_up() { [[ $(k get --raw /readyz --request-timeout=5s 2>/dev/null) == ok ]]; }
-uses_enc() { grep -q -- '--encryption-provider-config' <<<"$(pgrep -a kube-apiserver)"; }
+uses_enc() { grep -q -- '--encryption-provider-config' <<<"$(pgrep -af '^kube-apiserver ')"; }
 if uses_enc && on_node lab-main-cp "test -f $ENC"; then
   # 1. make identity the WRITE provider (keep the other providers for reading), restart the API server
   # shellcheck disable=SC2016  # awk program
