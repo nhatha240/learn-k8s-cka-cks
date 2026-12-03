@@ -1,0 +1,9 @@
+id: cks-falco-file-output
+exam: cks
+domain: monitoring-logging-runtime
+weight: 5
+difficulty: 2
+context: lab-main
+requires: [falco]
+time_estimate: 7m
+exclusive: falco

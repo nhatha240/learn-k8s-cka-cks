@@ -1,0 +1,8 @@
+id: cks-runtimeclass-gvisor
+exam: cks
+domain: microservice-vulnerabilities
+weight: 6
+difficulty: 2
+context: lab-main
+requires: [gvisor]
+time_estimate: 7m

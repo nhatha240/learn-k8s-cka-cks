@@ -183,6 +183,19 @@ wait_ready() {   # wait_ready <cluster> [timeout-seconds]
   ok "$c ready"
 }
 
+# CKS tooling on lab-main (cluster/node/cks-tools.sh). Idempotent; copies to /tmp so /opt/lab is never touched.
+cks_tools() {
+  local n role
+  for n in $(cluster_nodes lab-main); do
+    [[ $(vm_state "$n") == Running ]] || continue
+    role="worker"; [[ $n == *-cp ]] && role="cp"
+    multipass transfer "$LAB_ROOT/versions.env" "$n:/tmp/lab-versions.env"
+    multipass transfer "$LAB_ROOT/cluster/node/cks-tools.sh" "$n:/tmp/lab-cks-tools.sh"
+    vm_sudo "$n" bash /tmp/lab-cks-tools.sh /tmp/lab-versions.env "$role" >>"$LAB_HOME/logs/$n.log" 2>&1 \
+      || die "$n: CKS tools install failed - see $LAB_HOME/logs/$n.log"
+  done
+}
+
 targets() { if [[ $# -gt 0 && -n ${1:-} ]]; then cluster_nodes "$1" >/dev/null; echo "$1"; else all_clusters; fi; }
 
 cmd_up() {
@@ -200,6 +213,11 @@ cmd_up() {
   wire_hosts_and_ssh
   merge_kubeconfigs
   for c in $(targets "${1:-}"); do wait_ready "$c" 900; done
+  if [[ " $(targets "${1:-}") " == *" lab-main "* ]]; then
+    log "lab-main: CKS tools (falco, trivy, kube-bench, gVisor)"
+    cks_tools
+    [[ " $built " == *" lab-main "* ]] || warn "if the tools were just installed, run 'lab snapshot' so 'lab restore' keeps them"
+  fi
   if [[ -n $built ]]; then
     log "first build: saving clean snapshot for$built"
     # shellcheck disable=SC2086

@@ -1,0 +1,9 @@
+id: cks-apiserver-hardening
+exam: cks
+domain: cluster-hardening
+weight: 8
+difficulty: 3
+context: lab-main
+requires: [kubeadm-node]
+time_estimate: 10m
+exclusive: apiserver-main

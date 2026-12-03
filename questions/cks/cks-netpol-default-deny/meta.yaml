@@ -1,0 +1,8 @@
+id: cks-netpol-default-deny
+exam: cks
+domain: cluster-setup
+weight: 6
+difficulty: 2
+context: lab-main
+requires: []
+time_estimate: 8m

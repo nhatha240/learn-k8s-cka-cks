@@ -1,0 +1,8 @@
+id: cks-reduce-attack-surface
+exam: cks
+domain: system-hardening
+weight: 5
+difficulty: 2
+context: lab-main
+requires: [kubeadm-node]
+time_estimate: 7m

@@ -24,7 +24,7 @@ param() {
   local name=$1 kind=$2; shift 2
   [[ $name =~ ^[A-Z][A-Z0-9_]*$ ]] || { echo "param: bad name '$name'" >&2; return 1; }
   case $name in
-    PATH|HOME|USER|SHELL|PWD|TERM|LANG|KUBECONFIG|HOSTNAME) echo "param: '$name' is a reserved env name" >&2; return 1 ;;
+    PATH|HOME|USER|SHELL|PWD|TERM|LANG|KUBECONFIG|HOSTNAME|UID|EUID|PPID|GROUPS|RANDOM|SECONDS|IFS) echo "param: '$name' is a reserved env name" >&2; return 1 ;;
   esac
   [[ $name == LAB_* ]] && { echo "param: LAB_* names are reserved" >&2; return 1; }
   # an explicit env override wins (lets selftest/debug pin a value)

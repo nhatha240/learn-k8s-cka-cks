@@ -1,0 +1,8 @@
+id: cks-gateway-tls
+exam: cks
+domain: cluster-setup
+weight: 6
+difficulty: 2
+context: lab-main
+requires: [gateway-api]
+time_estimate: 9m

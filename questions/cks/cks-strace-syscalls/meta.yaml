@@ -1,0 +1,8 @@
+id: cks-strace-syscalls
+exam: cks
+domain: monitoring-logging-runtime
+weight: 5
+difficulty: 2
+context: lab-main
+requires: [kubeadm-node, strace]
+time_estimate: 8m

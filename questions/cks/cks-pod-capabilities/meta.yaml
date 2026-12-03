@@ -1,0 +1,8 @@
+id: cks-pod-capabilities
+exam: cks
+domain: microservice-vulnerabilities
+weight: 5
+difficulty: 2
+context: lab-main
+requires: []
+time_estimate: 7m

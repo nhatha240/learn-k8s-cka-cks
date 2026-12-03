@@ -1,0 +1,8 @@
+id: cks-pss-enforce
+exam: cks
+domain: microservice-vulnerabilities
+weight: 6
+difficulty: 2
+context: lab-main
+requires: []
+time_estimate: 8m

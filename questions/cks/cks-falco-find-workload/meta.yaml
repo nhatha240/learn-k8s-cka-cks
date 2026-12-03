@@ -1,0 +1,9 @@
+id: cks-falco-find-workload
+exam: cks
+domain: monitoring-logging-runtime
+weight: 6
+difficulty: 2
+context: lab-main
+requires: [falco]
+time_estimate: 8m
+exclusive: falco

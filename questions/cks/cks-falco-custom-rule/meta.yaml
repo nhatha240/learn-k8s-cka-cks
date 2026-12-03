@@ -1,0 +1,9 @@
+id: cks-falco-custom-rule
+exam: cks
+domain: monitoring-logging-runtime
+weight: 7
+difficulty: 2
+context: lab-main
+requires: [falco]
+time_estimate: 9m
+exclusive: falco

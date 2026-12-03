@@ -1,0 +1,8 @@
+id: cks-vap-allowed-registries
+exam: cks
+domain: supply-chain-security
+weight: 7
+difficulty: 2
+context: lab-main
+requires: []
+time_estimate: 9m

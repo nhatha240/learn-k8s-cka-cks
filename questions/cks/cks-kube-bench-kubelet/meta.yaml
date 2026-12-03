@@ -1,0 +1,9 @@
+id: cks-kube-bench-kubelet
+exam: cks
+domain: cluster-setup
+weight: 7
+difficulty: 2
+context: lab-main
+requires: [kubeadm-node, kube-bench]
+time_estimate: 9m
+exclusive: worker-kubelet

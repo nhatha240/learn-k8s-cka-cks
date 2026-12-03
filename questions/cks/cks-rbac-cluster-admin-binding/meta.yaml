@@ -1,0 +1,8 @@
+id: cks-rbac-cluster-admin-binding
+exam: cks
+domain: cluster-hardening
+weight: 5
+difficulty: 2
+context: lab-main
+requires: []
+time_estimate: 7m

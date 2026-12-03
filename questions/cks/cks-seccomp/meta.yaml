@@ -1,0 +1,8 @@
+id: cks-seccomp
+exam: cks
+domain: system-hardening
+weight: 6
+difficulty: 2
+context: lab-main
+requires: [seccomp]
+time_estimate: 8m

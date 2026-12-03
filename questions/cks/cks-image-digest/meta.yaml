@@ -1,0 +1,8 @@
+id: cks-image-digest
+exam: cks
+domain: supply-chain-security
+weight: 4
+difficulty: 1
+context: lab-main
+requires: []
+time_estimate: 5m

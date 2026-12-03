@@ -1,0 +1,9 @@
+id: cks-node-file-permissions
+exam: cks
+domain: system-hardening
+weight: 4
+difficulty: 1
+context: lab-main
+requires: [kubeadm-node, kube-bench]
+time_estimate: 6m
+exclusive: worker-kubelet

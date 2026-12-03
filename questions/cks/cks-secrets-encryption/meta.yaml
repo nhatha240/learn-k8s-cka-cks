@@ -1,0 +1,9 @@
+id: cks-secrets-encryption
+exam: cks
+domain: microservice-vulnerabilities
+weight: 8
+difficulty: 3
+context: lab-main
+requires: [kubeadm-node, etcdctl]
+time_estimate: 12m
+exclusive: apiserver-main

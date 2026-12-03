@@ -127,7 +127,13 @@ Pass marks: CKA 66%, CKS 67%. An exam has 16-17 questions and lasts 2h.
   cka-helm-release (Helm 4 JSON field names), cka-ingress-tls (Cilium SNI on the ClusterIP),
   cka-node-maintenance (preferred affinity placement).
   `exclusive:` groups in meta.yaml must be honoured by the exam picker (stage 5).
-- [ ] 4. CKS bank
+- [~] 4. CKS bank (2026-12-03): 33 of 35 questions written (cluster-setup 5, cluster-hardening 5, system-hardening 4,
+  microservice 7, supply-chain 5, monitoring 7), shellcheck-clean, NONE selftested yet. Tooling pinned in
+  versions.env and installed by `cluster/node/cks-tools.sh` (falco+gVisor+strace on workers, trivy on CP, kube-bench
+  everywhere), run by `lab up`. Missing: cks-sbom-component and cks-trivy-config-scan (need trivy in the VM to pick
+  packages/check IDs). Next: `lab up` (installs tools) + `lab snapshot`, then `lab selftest $(ls questions/cks)`.
+  Riskiest: cks-secrets-encryption (cleanup decrypts every secret), cks-audit-policy, cks-apiserver-hardening
+  (apiserver restarts on a 3 GB CP), Falco output fields (container_id in default rule output?), gVisor on arm64.
 - [x] 5. Exam mode + grading + stats (2026-12-03): `lab exam|time|flag|stats`, domain breakdown, pass/fail,
   history JSON. Covered by `make test`. Not yet run as a full 17-task exam on the cluster.
 - [x] 6. Web UI (2026-12-03): `lab web`. Checked in Chrome (1440/1280/375, light + dark) against a fake session

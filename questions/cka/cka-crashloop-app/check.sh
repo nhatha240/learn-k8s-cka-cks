@@ -9,7 +9,9 @@ check "APP_MODE comes from ConfigMap $CM key mode" jp_eq "$CM/mode" "${D[@]}" \
 env_ok() { [[ "$(k -n "$NS" exec "deploy/$APP" -- printenv APP_MODE 2>/dev/null)" == "$MODE" ]]; }
 check "container sees APP_MODE=$MODE" eventually 30 env_ok
 check "an HTTP liveness probe is still configured" jp_match '[0-9a-z]' "${D[@]}" -o jsonpath='{.spec.template.spec.containers[0].livenessProbe.httpGet.port}'
-restarts() { k get pods -n "$NS" -l "app=$APP" -o jsonpath='{range .items[*]}{.status.containerStatuses[0].restartCount}{" "}{end}'; }
-stable() { local a b; a=$(restarts); sleep 25; b=$(restarts); [[ -n $a && $a == "$b" ]]; }
+# name=restarts of pods that are not terminating (old pods of a finished rollout vanish during the window)
+restarts() { k get pods -n "$NS" -l "app=$APP" -o json | jq -r '.items[] | select(.metadata.deletionTimestamp == null) | "\(.metadata.name)=\(.status.containerStatuses[0].restartCount)"' | sort; }
+# stable = after 25s no new pod appeared and no pod restarted again
+stable() { local a b; a=$(restarts); sleep 25; b=$(restarts); [[ -n $b ]] && [[ -z $(comm -13 <(printf '%s\n' "$a") <(printf '%s\n' "$b")) ]]; }
 check "Pods stop restarting (25s window)" stable
 finish
