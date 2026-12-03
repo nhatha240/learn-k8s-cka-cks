@@ -103,11 +103,11 @@ wire_hosts_and_ssh() {    # /etc/hosts with every lab node + ssh trust from the 
   pub=$(cat "$LAB_HOME/id_ed25519.pub")
   for n in $(all_nodes); do
     [[ $(vm_state "$n") == Running ]] || continue
-    multipass transfer "$LAB_HOME/hosts" "$n:/tmp/lab-hosts"
+    vm_copy "$LAB_HOME/hosts" "$n:/tmp/lab-hosts"
     vm_sudo "$n" bash -c 'sed -i "/ lab-[a-z0-9-]*$/d" /etc/hosts && cat /tmp/lab-hosts >>/etc/hosts'
     vm_exec "$n" bash -c "grep -qF '$pub' ~/.ssh/authorized_keys || echo '$pub' >>~/.ssh/authorized_keys"
     if [[ $n == *-cp ]]; then
-      multipass transfer "$LAB_HOME/id_ed25519" "$n:/home/ubuntu/.ssh/id_ed25519"
+      vm_copy "$LAB_HOME/id_ed25519" "$n:/home/ubuntu/.ssh/id_ed25519"
       vm_exec "$n" bash -c 'chmod 600 ~/.ssh/id_ed25519 && printf "Host lab-*\n  StrictHostKeyChecking accept-new\n  User ubuntu\n" >~/.ssh/config'
     fi
   done
@@ -152,20 +152,20 @@ merge_kubeconfigs() {   # one kubeconfig with every running cluster, on the host
     cp=$(cluster_cp "$c")
     [[ $(vm_state "$cp") == Running ]] || continue
     vm_exec "$cp" test -f "/home/ubuntu/.kube/config-$c" || continue
-    multipass transfer "$cp:/home/ubuntu/.kube/config-$c" "$tmp/$c"
+    vm_copy "$cp:/home/ubuntu/.kube/config-$c" "$tmp/$c"
     files="$files${files:+:}/tmp/lab-kc/$c"
   done
   [[ -n $files ]] || { rm -rf "$tmp"; return 0; }
   # merge with the in-VM kubectl (host kubectl is optional)
   vm_exec lab-main-cp bash -c 'rm -rf /tmp/lab-kc && mkdir -p /tmp/lab-kc' 2>/dev/null || return 0
-  for c in $(all_clusters); do [[ -f $tmp/$c ]] && multipass transfer "$tmp/$c" "lab-main-cp:/tmp/lab-kc/$c"; done
+  for c in $(all_clusters); do [[ -f $tmp/$c ]] && vm_copy "$tmp/$c" "lab-main-cp:/tmp/lab-kc/$c"; done
   vm_exec lab-main-cp bash -c "KUBECONFIG=$files kubectl config view --flatten >/tmp/lab-kc/merged && KUBECONFIG=/tmp/lab-kc/merged kubectl config use-context lab-main >/dev/null"
-  multipass transfer lab-main-cp:/tmp/lab-kc/merged "$LAB_HOME/kubeconfig"
+  vm_copy lab-main-cp:/tmp/lab-kc/merged "$LAB_HOME/kubeconfig"
   chmod 600 "$LAB_HOME/kubeconfig"
   for c in $(all_clusters); do
     cp=$(cluster_cp "$c")
     [[ $(vm_state "$cp") == Running ]] || continue
-    multipass transfer "$LAB_HOME/kubeconfig" "$cp:/home/ubuntu/.kube/config"
+    vm_copy "$LAB_HOME/kubeconfig" "$cp:/home/ubuntu/.kube/config"
     vm_exec "$cp" chmod 600 /home/ubuntu/.kube/config
   done
   rm -rf "$tmp"
@@ -189,8 +189,8 @@ cks_tools() {
   for n in $(cluster_nodes lab-main); do
     [[ $(vm_state "$n") == Running ]] || continue
     role="worker"; [[ $n == *-cp ]] && role="cp"
-    multipass transfer "$LAB_ROOT/versions.env" "$n:/tmp/lab-versions.env"
-    multipass transfer "$LAB_ROOT/cluster/node/cks-tools.sh" "$n:/tmp/lab-cks-tools.sh"
+    vm_copy "$LAB_ROOT/versions.env" "$n:/tmp/lab-versions.env"
+    vm_copy "$LAB_ROOT/cluster/node/cks-tools.sh" "$n:/tmp/lab-cks-tools.sh"
     vm_sudo "$n" bash /tmp/lab-cks-tools.sh /tmp/lab-versions.env "$role" >>"$LAB_HOME/logs/$n.log" 2>&1 \
       || die "$n: CKS tools install failed - see $LAB_HOME/logs/$n.log"
   done
@@ -458,8 +458,8 @@ web_terminal() {
   [[ $(vm_state "$RUNNER_VM") == Running ]] || { warn "$RUNNER_VM is not running: the terminal starts after 'lab up'"; return 0; }
   local tok="$LAB_HOME/ttyd-token"
   [[ -s $tok ]] || ( umask 077; od -An -tx1 -N16 /dev/urandom | tr -d ' \n' >"$tok" )
-  if ! { multipass transfer "$LAB_ROOT/versions.env" "$RUNNER_VM:/tmp/lab-versions.env" &&
-         multipass transfer "$LAB_ROOT/cluster/node/terminal.sh" "$RUNNER_VM:/tmp/lab-terminal.sh" &&
+  if ! { vm_copy "$LAB_ROOT/versions.env" "$RUNNER_VM:/tmp/lab-versions.env" &&
+         vm_copy "$LAB_ROOT/cluster/node/terminal.sh" "$RUNNER_VM:/tmp/lab-terminal.sh" &&
          vm_sudo "$RUNNER_VM" bash /tmp/lab-terminal.sh /tmp/lab-versions.env "$(cat "$tok")"; }; then
     warn "could not start the web terminal"
   fi

@@ -116,17 +116,14 @@ Pass marks: CKA 66%, CKS 67%. An exam has 16-17 questions and lasts 2h.
 
 ## Stage status (update this as work progresses)
 - [x] 0. Host check, plan approved, multipass + yq installed
-- [~] 1. Clusters up + clean snapshots. lab-main done (v1.37.3, Cilium, snapshot `clean`). lab-upgrade NOT built/tested yet
+- [x] 1. Clusters up + clean snapshots (2026-12-03, Apple Silicon 16 GB): lab-main v1.37.3 (Cilium) and lab-upgrade
+  v1.36.7 (Calico) built by `lab up`, snapshot `clean` for both.
 - [x] 2. 10 CKA questions passing selftest (2026-12-03; every FAULT/MODE variant covered)
-- [~] 3. Full CKA bank: 40 questions written (2026-12-03), counts match 30/25/20/15/10 exactly. All 40 render cleanly
-  for seeds 1-3 and are shellcheck-clean. **Only the first 10 have passed selftest.** The 30 written on 2026-12-03
-  (incl. all lab-upgrade ones) were NOT run yet: the user moves to another machine for that. Next step there:
-  `lab up` (builds lab-upgrade too), then `make selftest`. Fix every FAIL before calling stage 3 done.
-  Riskiest (most likely to need fixes): cka-kubeadm-upgrade, cka-etcd-restore, cka-cni-broken (calico-image
-  OnDelete trick), cka-broken-apiserver, cka-coredns-custom (busybox nslookup parsing / rewrite answer names),
-  cka-helm-release (Helm 4 JSON field names), cka-ingress-tls (Cilium SNI on the ClusterIP),
-  cka-node-maintenance (preferred affinity placement).
-  `exclusive:` groups in meta.yaml must be honoured by the exam picker (stage 5).
+- [x] 3. Full CKA bank (2026-12-04): all 40 questions pass `lab selftest` (every FAULT/MODE variant). Fixes found by
+  the run: kubeadm-upgrade (wait for the API after the kubelet restart), crashloop-app (ignore terminating pods),
+  storageclass-default (WaitForFirstConsumer: wait for Bound), and a random SAFETY ABORT in lib/safety.sh
+  (`kubectl ... | grep -q` under pipefail). Host->VM copies now use scp (`vm_copy`): multipassd's own ssh broke
+  ("No route to host") while plain ssh kept working.
 - [~] 4. CKS bank (2026-12-03): 33 of 35 questions written (cluster-setup 5, cluster-hardening 5, system-hardening 4,
   microservice 7, supply-chain 5, monitoring 7), shellcheck-clean, NONE selftested yet. Tooling pinned in
   versions.env and installed by `cluster/node/cks-tools.sh` (falco+gVisor+strace on workers, trivy on CP, kube-bench

@@ -13,6 +13,15 @@ reclaimPolicy: Retain
 volumeBindingMode: WaitForFirstConsumer
 YAML
 k annotate sc local-path storageclass.kubernetes.io/is-default-class=false --overwrite
+# the DefaultStorageClass admission plugin reads an informer cache: wait until it hands out the new default
+new_default() { [[ $(k create -n "$NS" --dry-run=server -o jsonpath='{.spec.storageClassName}' -f - 2>/dev/null <<YAML
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: probe-default}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Mi}}}
+YAML
+) == "$SC" ]]; }
+eventually 60 new_default
 k apply -n "$NS" -f - <<YAML
 apiVersion: v1
 kind: PersistentVolumeClaim

@@ -22,3 +22,4 @@ Then the PVC (no `storageClassName`) and the Pod that mounts it at `/data`.
 - `WaitForFirstConsumer`: PVC ở trạng thái `Pending` cho tới khi có pod dùng nó. Nhờ vậy volume được tạo đúng node mà pod chạy. Đây là trạng thái bình thường, không phải lỗi.
 - `Retain`: xóa PVC thì PV và dữ liệu **vẫn giữ lại**, chuyển sang trạng thái `Released`.
 - `reclaimPolicy` của StorageClass không đổi được sau khi tạo, phải xóa class rồi tạo lại.
+- Class mặc định chỉ được gán **lúc tạo** PVC, và không bao giờ đổi lại sau đó. Nếu tạo PVC ngay sau khi đổi annotation, API server có thể vẫn dùng thông tin cũ trong cache và gán class cũ. Hãy kiểm tra `kubectl get pvc` (cột `STORAGECLASS`). Nếu sai thì xóa PVC rồi tạo lại.

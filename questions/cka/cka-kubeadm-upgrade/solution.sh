@@ -17,6 +17,9 @@ on_node lab-upg-cp "apt-mark unhold kubeadm >/dev/null && apt-get install -y -qq
 k drain lab-upg-cp --ignore-daemonsets --delete-emptydir-data --timeout=180s
 on_node lab-upg-cp "apt-mark unhold kubelet kubectl >/dev/null && apt-get install -y -qq kubelet=$V kubectl=$V >/dev/null && apt-mark hold kubelet kubectl >/dev/null
   systemctl daemon-reload && systemctl restart kubelet"
+# the kubelet restart recreates the control-plane static pods: wait for the API before talking to it again
+api_up() { [[ $(k get --raw /readyz --request-timeout=5s 2>/dev/null) == ok ]]; }
+eventually 300 api_up
 k uncordon lab-upg-cp
 # --- worker
 prep_repo lab-upg-w1
@@ -25,4 +28,5 @@ on_node lab-upg-w1 "apt-mark unhold kubeadm >/dev/null && apt-get install -y -qq
 k drain lab-upg-w1 --ignore-daemonsets --delete-emptydir-data --timeout=180s
 on_node lab-upg-w1 "apt-mark unhold kubelet kubectl >/dev/null && apt-get install -y -qq kubelet=$V kubectl=$V >/dev/null && apt-mark hold kubelet kubectl >/dev/null
   systemctl daemon-reload && systemctl restart kubelet"
+eventually 300 api_up
 k uncordon lab-upg-w1

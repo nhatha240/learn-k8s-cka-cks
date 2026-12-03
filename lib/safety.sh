@@ -10,7 +10,8 @@ export KUBECONFIG=/home/ubuntu/.kube/config
 
 LAB_CONTEXT="${LAB_CONTEXT:-lab-main}"
 [[ $LAB_CONTEXT == lab-* ]] || _lab_abort "context '$LAB_CONTEXT' does not start with lab-"
-kubectl config get-contexts -o name 2>/dev/null | grep -qx "$LAB_CONTEXT" || _lab_abort "context '$LAB_CONTEXT' not in $KUBECONFIG"
+# not "kubectl ... | grep -q": with pipefail, grep exiting early SIGPIPEs kubectl and the check fails at random
+grep -qx "$LAB_CONTEXT" <<<"$(kubectl config get-contexts -o name 2>/dev/null)" || _lab_abort "context '$LAB_CONTEXT' not in $KUBECONFIG"
 
 # the context's API server must be one of the lab VMs listed in /etc/hosts
 _lab_server=$(kubectl config view -o jsonpath="{.clusters[?(@.name==\"$LAB_CONTEXT\")].cluster.server}")

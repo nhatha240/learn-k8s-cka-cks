@@ -55,6 +55,23 @@ mp_exec() {
   multipass exec "$n" -- "$@" | cat; return "${PIPESTATUS[0]}"
 }
 vm_exec()   { local n=$1; shift; mp_exec "$n" "$@"; }
+
+# Copy a file host<->VM: vm_copy <src> <dst>, one side written as "<node>:<path>" (like multipass transfer).
+# scp with the lab key first (multipassd's own ssh can break, e.g. after the Mac sleeps, while plain ssh works);
+# multipass transfer only before the key is installed or when scp fails.
+vm_copy() {
+  local src=$1 dst=$2 node ip from to
+  if [[ $src == lab-*:* ]]; then node=${src%%:*}; else node=${dst%%:*}; fi
+  ip=$(vm_cached_ip "$node")
+  if [[ -n $ip && -f $LAB_HOME/id_ed25519 ]]; then
+    from=$src; to=$dst
+    [[ $src == "$node":* ]] && from="ubuntu@$ip:${src#*:}"
+    [[ $dst == "$node":* ]] && to="ubuntu@$ip:${dst#*:}"
+    scp -q -i "$LAB_HOME/id_ed25519" -o BatchMode=yes -o ConnectTimeout=8 -o LogLevel=ERROR \
+        -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$from" "$to" </dev/null && return 0
+  fi
+  multipass transfer "$src" "$dst"
+}
 vm_sudo()   { local n=$1; shift; mp_exec "$n" sudo "$@"; }
 
 # Copy the repo's node scripts + versions.env into /opt/lab in the VM.
@@ -64,7 +81,7 @@ vm_push_bundle() {
   local parts=(versions.env cluster lib)
   [[ -d $LAB_ROOT/questions ]] && parts+=(questions)
   COPYFILE_DISABLE=1 tar --no-xattrs --no-fflags -C "$LAB_ROOT" -czf "$tgz" "${parts[@]}"
-  multipass transfer "$tgz" "$n:/tmp/lab-bundle.tgz"
+  vm_copy "$tgz" "$n:/tmp/lab-bundle.tgz"
   rm -f "$tgz"
   vm_sudo "$n" bash -c 'rm -rf /opt/lab && mkdir -p /opt/lab && tar -C /opt/lab -xzf /tmp/lab-bundle.tgz && rm /tmp/lab-bundle.tgz'
 }
