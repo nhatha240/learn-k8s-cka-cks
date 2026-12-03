@@ -1,0 +1,8 @@
+id: cka-broken-kubelet
+exam: cka
+domain: troubleshooting
+weight: 7
+difficulty: 2
+context: lab-main
+requires: [kubeadm-node]
+time_estimate: 8m

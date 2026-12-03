@@ -1,0 +1,424 @@
+#!/usr/bin/env bash
+# k8s-exam-lab CLI. Compatible with macOS bash 3.2.
+set -euo pipefail
+# Resolve symlink chains (make install links ~/.local/bin/lab -> repo/bin/lab)
+_src="$0"; while [[ -L $_src ]]; do _t=$(readlink "$_src"); [[ $_t == /* ]] && _src=$_t || _src="$(dirname "$_src")/$_t"; done
+LAB_ROOT="$(cd "$(dirname "$_src")/.." && pwd)"
+export LAB_ROOT
+# shellcheck source=../lib/common.sh
+. "$LAB_ROOT/lib/common.sh"
+# shellcheck source=../lib/vm.sh
+. "$LAB_ROOT/lib/vm.sh"
+# shellcheck source=../lib/runner.sh
+. "$LAB_ROOT/lib/runner.sh"
+# shellcheck source=../lib/session.sh
+. "$LAB_ROOT/lib/session.sh"
+
+mkdir -p "$LAB_HOME/logs" "$LAB_HOME/tmp"
+chmod 700 "$LAB_HOME"
+
+usage() {
+  cat <<EOF
+lab: CKA/CKS exam simulator (Kubernetes v$K8S_VERSION)
+
+Cluster:
+  lab doctor                     check prerequisites on this machine
+  lab up [lab-main|lab-upgrade]  create/start clusters (default: both). First run takes 30-45 min
+  lab stop [cluster]             stop VMs (keeps them)
+  lab down                       DELETE all lab VMs and lab state (asks first)
+  lab status                     VMs, IPs, node readiness
+  lab snapshot                   save the current state as the clean snapshot
+  lab restore [cluster]          roll back to the clean snapshot
+  lab ssh <node>                 shell into a VM (e.g. lab ssh lab-main-cp)
+  lab env                        print 'export KUBECONFIG=...' for the lab kubeconfig
+
+Practice / exam:
+  lab practice <id> [--seed N]   set up one question (random variant unless --seed)
+  lab task [n]                   show task n (default: all)
+  lab grade                      grade the current session
+  lab solution <n> [--force]     show the solution (only after grading, or --force)
+  lab end                        clean up the current session
+  lab list [cka|cks]             list questions
+
+Development:
+  lab selftest [id...] [--seeds "1 2"]   setup->check FAILS, solution->check PASSES, cleanup removes everything
+  lab q <id> <phase> [seed]      run one phase (params|setup|check|solution|cleanup) for debugging
+EOF
+}
+
+# ---------------------------------------------------------------- doctor
+cmd_doctor() {
+  local bad=0 mem
+  log "Host: $(host_os) $(host_arch), RAM $(host_mem_gb) GB"
+  if need multipass; then ok "multipass $(multipass version | awk 'NR==1{print $2}')"
+  else bad=1; warn "multipass missing"
+    if [[ $(host_os) == Darwin ]]; then echo "    brew install --cask multipass"; else echo "    sudo snap install multipass"; fi
+  fi
+  if need jq; then ok "jq"; else bad=1; warn "jq missing: brew install jq (macOS) | sudo apt install jq (Linux)"; fi
+  if need kubectl; then ok "kubectl (optional on host)"; else echo "  - kubectl not on host (optional; use the in-VM terminal)"; fi
+  mem=$(host_mem_gb)
+  if (( mem < 12 )); then bad=1; warn "need >= 12 GB RAM (have $mem GB)"
+  elif (( mem < 24 )); then echo "  - $mem GB RAM: lab-upgrade is started only when a task needs it"; fi
+  local free_gb
+  free_gb=$(df -Pk "$HOME" | awk 'NR==2{print int($4/1048576)}')
+  if (( free_gb < 60 )); then warn "need ~60 GB free disk for VMs + snapshots (have $free_gb GB)"; bad=1; else ok "disk $free_gb GB free"; fi
+  (( bad == 0 )) && ok "ready: run 'lab up'" || return 1
+}
+
+# ---------------------------------------------------------------- up
+ensure_ssh_key() {
+  [[ -f $LAB_HOME/id_ed25519 ]] || ssh-keygen -q -t ed25519 -N '' -C lab -f "$LAB_HOME/id_ed25519"
+}
+
+launch_node() {   # launch + prep one node; logs to $LAB_HOME/logs/<node>.log
+  local n=$1 ver=$2 minor=$3 log="$LAB_HOME/logs/$1.log"
+  {
+    case "$(vm_state "$n")" in
+      Missing) multipass launch "$UBUNTU_IMAGE" -n "$n" -c "$(vm_cpus "$n")" -m "$(vm_mem "$n")" -d "$(vm_disk)" --timeout 900 ;;
+      Stopped|Suspended) multipass start "$n" >/dev/null ;;
+    esac
+    vm_push_bundle "$n"
+    if ! vm_exec "$n" test -f "/var/lib/lab-prepped-$ver"; then
+      vm_sudo "$n" bash /opt/lab/cluster/node/prep.sh "$ver" "$minor"
+      vm_sudo "$n" touch "/var/lib/lab-prepped-$ver"
+    fi
+  } >"$log" 2>&1
+}
+
+wire_hosts_and_ssh() {    # /etc/hosts with every lab node + ssh trust from the CPs
+  local n ip hosts="" pub
+  for n in $(all_nodes); do
+    [[ $(vm_state "$n") == Running ]] || continue
+    ip=$(vm_ip "$n"); hosts="$hosts$ip $n"$'\n'
+  done
+  printf '%s' "$hosts" >"$LAB_HOME/hosts"
+  pub=$(cat "$LAB_HOME/id_ed25519.pub")
+  for n in $(all_nodes); do
+    [[ $(vm_state "$n") == Running ]] || continue
+    multipass transfer "$LAB_HOME/hosts" "$n:/tmp/lab-hosts"
+    vm_sudo "$n" bash -c 'sed -i "/ lab-[a-z0-9-]*$/d" /etc/hosts && cat /tmp/lab-hosts >>/etc/hosts'
+    vm_exec "$n" bash -c "grep -qF '$pub' ~/.ssh/authorized_keys || echo '$pub' >>~/.ssh/authorized_keys"
+    if [[ $n == *-cp ]]; then
+      multipass transfer "$LAB_HOME/id_ed25519" "$n:/home/ubuntu/.ssh/id_ed25519"
+      vm_exec "$n" bash -c 'chmod 600 ~/.ssh/id_ed25519 && printf "Host lab-*\n  StrictHostKeyChecking accept-new\n  User ubuntu\n" >~/.ssh/config'
+    fi
+  done
+}
+
+build_cluster() {   # build_cluster <cluster>
+  local c=$1 ver minor cidr cni cp n pids="" failed=0 join
+  if [[ $c == lab-main ]]; then ver=$K8S_VERSION minor=$K8S_MINOR cidr=$POD_CIDR_MAIN cni=cilium
+  else ver=$K8S_PREV_VERSION minor=$K8S_PREV_MINOR cidr=$POD_CIDR_UPGRADE cni=calico; fi
+  cp=$(cluster_cp "$c")
+
+  log "$c: launching + preparing VMs (Kubernetes v$ver) - logs in $LAB_HOME/logs/"
+  for n in $(cluster_nodes "$c"); do launch_node "$n" "$ver" "$minor" & pids="$pids $!"; done
+  for n in $pids; do wait "$n" || failed=1; done
+  (( failed == 0 )) || die "$c: node preparation failed - see $LAB_HOME/logs/"
+  wire_hosts_and_ssh
+
+  log "$c: kubeadm init on $cp ($cni)"
+  vm_sudo "$cp" bash /opt/lab/cluster/node/init-cp.sh "$c" "$ver" "$cidr" "$cni" >>"$LAB_HOME/logs/$cp.log" 2>&1 \
+    || die "$c: kubeadm init failed - see $LAB_HOME/logs/$cp.log"
+
+  join=$(vm_sudo "$cp" kubeadm token create --print-join-command)
+  for n in $(cluster_nodes "$c"); do
+    [[ $n == "$cp" ]] && continue
+    if ! vm_exec "$n" test -f /etc/kubernetes/kubelet.conf; then
+      log "$c: joining $n"
+      # shellcheck disable=SC2086
+      vm_sudo "$n" $join >>"$LAB_HOME/logs/$n.log" 2>&1 || die "$n: kubeadm join failed"
+    fi
+  done
+  if [[ $c == lab-main ]]; then
+    log "$c: add-ons (metrics-server, local-path-provisioner)"
+    vm_sudo "$cp" bash /opt/lab/cluster/node/addons.sh >>"$LAB_HOME/logs/$cp.log" 2>&1 || die "add-ons failed"
+  fi
+  vm_sudo "$cp" touch /var/lib/lab-cluster-built
+}
+
+merge_kubeconfigs() {   # one kubeconfig with every running cluster, on the host and in each CP
+  local c cp files="" tmp
+  tmp=$(mktemp -d "$LAB_HOME/tmp/kc.XXXXXX")
+  for c in $(all_clusters); do
+    cp=$(cluster_cp "$c")
+    [[ $(vm_state "$cp") == Running ]] || continue
+    vm_exec "$cp" test -f "/home/ubuntu/.kube/config-$c" || continue
+    multipass transfer "$cp:/home/ubuntu/.kube/config-$c" "$tmp/$c"
+    files="$files${files:+:}/tmp/lab-kc/$c"
+  done
+  [[ -n $files ]] || { rm -rf "$tmp"; return 0; }
+  # merge with the in-VM kubectl (host kubectl is optional)
+  vm_exec lab-main-cp bash -c 'rm -rf /tmp/lab-kc && mkdir -p /tmp/lab-kc' 2>/dev/null || return 0
+  for c in $(all_clusters); do [[ -f $tmp/$c ]] && multipass transfer "$tmp/$c" "lab-main-cp:/tmp/lab-kc/$c"; done
+  vm_exec lab-main-cp bash -c "KUBECONFIG=$files kubectl config view --flatten >/tmp/lab-kc/merged && KUBECONFIG=/tmp/lab-kc/merged kubectl config use-context lab-main >/dev/null"
+  multipass transfer lab-main-cp:/tmp/lab-kc/merged "$LAB_HOME/kubeconfig"
+  chmod 600 "$LAB_HOME/kubeconfig"
+  for c in $(all_clusters); do
+    cp=$(cluster_cp "$c")
+    [[ $(vm_state "$cp") == Running ]] || continue
+    multipass transfer "$LAB_HOME/kubeconfig" "$cp:/home/ubuntu/.kube/config"
+    vm_exec "$cp" chmod 600 /home/ubuntu/.kube/config
+  done
+  rm -rf "$tmp"
+}
+
+wait_ready() {   # wait_ready <cluster> [timeout-seconds]
+  local c=$1 t=${2:-600} cp end
+  cp=$(cluster_cp "$c"); end=$(( $(date +%s) + t ))
+  log "$c: waiting for nodes and kube-system pods"
+  until vm_exec "$cp" bash -c "KUBECONFIG=~/.kube/config-$c kubectl get nodes --no-headers 2>/dev/null | awk '\$2!=\"Ready\"{bad=1} END{exit (NR==0||bad)}' \
+      && KUBECONFIG=~/.kube/config-$c kubectl wait -n kube-system --for=condition=Ready pod --all --timeout=20s >/dev/null 2>&1"; do
+    (( $(date +%s) < end )) || { vm_exec "$cp" bash -c "KUBECONFIG=~/.kube/config-$c kubectl get nodes; KUBECONFIG=~/.kube/config-$c kubectl get pods -A | grep -v Running" || true; die "$c not ready after ${t}s"; }
+    sleep 10
+  done
+  ok "$c ready"
+}
+
+targets() { if [[ $# -gt 0 && -n ${1:-} ]]; then cluster_nodes "$1" >/dev/null; echo "$1"; else all_clusters; fi; }
+
+cmd_up() {
+  need multipass || die "multipass missing - run 'lab doctor'"
+  need jq || die "jq missing - run 'lab doctor'"
+  ensure_ssh_key
+  local c n built=""
+  for c in $(targets "${1:-}"); do
+    if vm_exists "$(cluster_cp "$c")" && vm_exec "$(cluster_cp "$c")" test -f /var/lib/lab-cluster-built 2>/dev/null; then
+      for n in $(cluster_nodes "$c"); do [[ $(vm_state "$n") == Running ]] || multipass start "$n" >/dev/null; done
+    else
+      build_cluster "$c"; built="$built $c"
+    fi
+  done
+  wire_hosts_and_ssh
+  merge_kubeconfigs
+  for c in $(targets "${1:-}"); do wait_ready "$c" 900; done
+  if [[ -n $built ]]; then
+    log "first build: saving clean snapshot for$built"
+    # shellcheck disable=SC2086
+    cmd_snapshot $built
+  fi
+  ok "done. Terminal: 'lab ssh lab-main-cp'   Host kubectl: eval \"\$(lab env)\""
+}
+
+cmd_stop() {
+  local c n
+  for c in $(targets "${1:-}"); do for n in $(cluster_nodes "$c"); do vm_exists "$n" && multipass stop "$n" >/dev/null; done; done
+  ok "stopped"
+}
+
+cmd_down() {
+  local n ans
+  printf 'Delete ALL lab VMs (%s), their snapshots and %s? [y/N] ' "$(all_nodes)" "$LAB_HOME"
+  read -r ans; [[ $ans == y || $ans == Y ]] || { echo aborted; return 1; }
+  for n in $(all_nodes); do [[ $n == lab-* ]] && vm_exists "$n" && multipass delete "$n"; done
+  multipass purge
+  rm -rf "$LAB_HOME"
+  ok "all lab resources removed"
+}
+
+cmd_status() {
+  local n
+  printf '%-14s %-9s %-16s\n' NODE STATE IP
+  for n in $(all_nodes); do
+    if vm_exists "$n"; then printf '%-14s %-9s %-16s\n' "$n" "$(vm_state "$n")" "$( [[ $(vm_state "$n") == Running ]] && vm_ip "$n")"
+    else printf '%-14s %-9s\n' "$n" "-"; fi
+  done
+  local c cp
+  for c in $(all_clusters); do
+    cp=$(cluster_cp "$c")
+    [[ $(vm_state "$cp") == Running ]] || continue
+    echo; echo "[$c]"; vm_exec "$cp" bash -c "KUBECONFIG=~/.kube/config-$c kubectl get nodes -o wide" 2>/dev/null || warn "$c API not reachable"
+  done
+}
+
+cmd_snapshot() {   # cmd_snapshot [cluster...]  (default: every existing cluster)
+  local c n list="${*:-$(all_clusters)}"
+  for c in $list; do
+    vm_exists "$(cluster_cp "$c")" || continue
+    for n in $(cluster_nodes "$c"); do multipass stop "$n" >/dev/null; done
+    for n in $(cluster_nodes "$c"); do
+      multipass info "$n.$SNAPSHOT_NAME" >/dev/null 2>&1 && multipass delete --purge "$n.$SNAPSHOT_NAME"
+      multipass snapshot "$n" --name "$SNAPSHOT_NAME" --comment "k8s-exam-lab clean state" >/dev/null
+    done
+    ok "$c: snapshot '$SNAPSHOT_NAME' saved"
+  done
+  cmd_up_quiet
+}
+
+cmd_up_quiet() {   # start the clusters that should run, without rebuilding
+  local c n
+  for c in $(all_clusters); do
+    [[ $c == lab-upgrade ]] && (( $(host_mem_gb) < 24 )) && [[ ${LAB_KEEP_UPGRADE:-0} != 1 ]] && continue
+    vm_exists "$(cluster_cp "$c")" || continue
+    for n in $(cluster_nodes "$c"); do [[ $(vm_state "$n") == Running ]] || multipass start "$n" >/dev/null; done
+    wire_hosts_and_ssh; wait_ready "$c" 900
+  done
+  merge_kubeconfigs
+}
+
+cmd_restore() {
+  local c n
+  for c in $(targets "${1:-}"); do
+    for n in $(cluster_nodes "$c"); do
+      multipass info "$n.$SNAPSHOT_NAME" >/dev/null 2>&1 || die "$n has no '$SNAPSHOT_NAME' snapshot - run 'lab up' first"
+    done
+    log "$c: restoring snapshot '$SNAPSHOT_NAME'"
+    for n in $(cluster_nodes "$c"); do multipass stop "$n" >/dev/null; done
+    for n in $(cluster_nodes "$c"); do multipass restore "$n.$SNAPSHOT_NAME" --destructive >/dev/null; done
+    for n in $(cluster_nodes "$c"); do multipass start "$n" >/dev/null; done
+    wire_hosts_and_ssh
+    wait_ready "$c" 900
+  done
+  merge_kubeconfigs
+}
+
+# ---------------------------------------------------------------- questions
+cmd_list() {
+  local id
+  printf '%-34s %-5s %-22s %3s %s\n' ID EXAM DOMAIN PTS DIFF
+  for id in $(q_all "${1:-}"); do
+    printf '%-34s %-5s %-22s %3s %s\n' "$id" "$(q_meta "$id" exam)" "$(q_meta "$id" domain)" "$(q_meta "$id" weight)" "$(q_meta "$id" difficulty)"
+  done
+}
+
+cmd_practice() {
+  local id=${1:-} seed=""
+  [[ -n $id ]] || die "usage: lab practice <id> [--seed N]"
+  shift; [[ ${1:-} == --seed ]] && seed=${2:-}
+  seed=${seed:-$(( (RANDOM << 15 | RANDOM) % 100000 ))}
+  q_dir "$id" >/dev/null
+  if session_active; then log "cleaning up the previous session"; session_cleanup; fi
+  bundle_push
+  session_new practice
+  session_add "$id" "$seed"
+  log "practice: $id (seed $seed)"
+  session_setup || die "setup failed"
+  echo; session_show_task 1
+  echo "When done: lab grade   |   solution: lab solution 1   |   finish: lab end"
+}
+
+cmd_task() {
+  session_active || die "no active session - start one with 'lab practice <id>' or 'lab exam'"
+  if [[ -n ${1:-} ]]; then session_show_task "$1"; return; fi
+  local n; for n in $(seq 1 "$(session_count)"); do session_show_task "$n"; done
+}
+
+grade_one() {   # grade_one <n> -> prints check output; echoes "x y" score to fd 3
+  local n=$1 id seed out x y
+  read -r id seed <<<"$(session_task "$n")"
+  out=$(q_exec "$id" check "$seed" 2>&1) || true
+  printf '%s\n' "$out" | grep -v '^SCORE'
+  x=$(printf '%s\n' "$out" | awk '/^SCORE/ {split($2,a,"/"); print a[1]}' | tail -1)
+  y=$(printf '%s\n' "$out" | awk '/^SCORE/ {split($2,a,"/"); print a[2]}' | tail -1)
+  echo "${x:-0} ${y:-1}" >&3
+}
+
+cmd_grade() {
+  session_active || die "no active session"
+  bundle_push
+  local n id seed w x y pts total=0 max=0 sf
+  sf="$SESSION_DIR/scores"; : >"$sf"
+  for n in $(seq 1 "$(session_count)"); do
+    read -r id seed <<<"$(session_task "$n")"
+    w=$(q_meta "$id" weight)
+    printf '%s[%s] %s%s\n' "$C_B" "$n" "$id" "$C_0"
+    grade_one "$n" 3>"$SESSION_DIR/score.tmp"
+    read -r x y <"$SESSION_DIR/score.tmp"
+    pts=$(awk -v w="$w" -v x="$x" -v y="$y" 'BEGIN{printf "%.1f", (y>0? w*x/y : 0)}')
+    echo "$n $id $(q_meta "$id" domain) $w $x $y $pts" >>"$sf"
+  done
+  echo
+  printf '%-3s %-34s %-22s %7s %9s\n' '#' TASK DOMAIN CHECKS POINTS
+  while read -r n id d w x y pts; do
+    printf '%-3s %-34s %-22s %7s %9s\n' "$n" "$id" "$d" "$x/$y" "$pts/$w"
+    total=$(awk -v a="$total" -v b="$pts" 'BEGIN{print a+b}'); max=$((max + w))
+  done <"$sf"
+  printf '\nTOTAL %s / %s  (%s%%)\n' "$total" "$max" "$(awk -v a="$total" -v b="$max" 'BEGIN{printf "%d", (b>0? 100*a/b : 0)}')"
+  session_set graded "$(date +%s)"
+}
+
+cmd_solution() {
+  session_active || die "no active session"
+  local n=${1:-} force=0 id seed
+  [[ -n $n ]] || die "usage: lab solution <n> [--force]"
+  [[ ${2:-} == --force ]] && force=1
+  [[ -n $(session_get graded) || $force == 1 ]] || die "solutions unlock after 'lab grade' (or use --force)"
+  read -r id seed <<<"$(session_task "$n")"
+  render "$LAB_ROOT/$(q_dir "$id")/solution.md" "$SESSION_DIR/params/$n.env"
+}
+
+cmd_end() {
+  session_active || { echo "no active session"; return 0; }
+  bundle_push
+  session_cleanup
+  rm -rf "$SESSION_DIR"
+  ok "session ended"
+}
+
+cmd_q() {   # debug: lab q <id> <phase> [seed]
+  local id=${1:?id} phase=${2:?phase} seed=${3:-1}
+  bundle_push
+  if [[ $phase == params ]]; then q_params "$id" "$seed"; else q_exec "$id" "$phase" "$seed"; fi
+}
+
+cmd_selftest() {
+  local ids="" seeds_override="" id seed row dir results fails=0 stepfail log left
+  while [[ $# -gt 0 ]]; do
+    case $1 in --seeds) seeds_override=$2; shift 2 ;; *) ids="$ids $1"; shift ;; esac
+  done
+  ids=${ids:-$(q_all | tr '\n' ' ')}
+  session_active && die "a session is active - run 'lab end' first"
+  bundle_push
+  dir="$LAB_HOME/selftest/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$dir"
+  results="$dir/results.tsv"; : >"$results"
+  for id in $ids; do
+    local seeds=${seeds_override:-$(variant_seeds "$id" 2)}
+    for seed in $seeds; do
+      log="$dir/$id-$seed.log"; stepfail=""
+      printf '%-34s seed %-6s ' "$id" "$seed"
+      q_exec "$id" cleanup "$seed" "$log" || true
+      echo "### setup" >>"$log";    q_exec "$id" setup "$seed" "$log" || stepfail="setup-error"
+      if [[ -z $stepfail ]]; then echo "### check (must fail)" >>"$log"; if q_exec "$id" check "$seed" "$log"; then stepfail="check-passed-before-solution"; fi; fi
+      if [[ -z $stepfail ]]; then echo "### solution" >>"$log"; q_exec "$id" solution "$seed" "$log" || stepfail="solution-error"; fi
+      if [[ -z $stepfail ]]; then echo "### check (must pass)" >>"$log"; q_exec "$id" check "$seed" "$log" || stepfail="check-failed-after-solution"; fi
+      echo "### cleanup" >>"$log"
+      q_exec "$id" cleanup "$seed" "$log" || stepfail="${stepfail:-cleanup-error}"
+      left=$(vm_exec "$RUNNER_VM" kubectl get ns -l "lab-question=$id" -o name 2>/dev/null | tr '\n' ' ')
+      [[ -z $left ]] || stepfail="${stepfail:-leftover:$left}"
+      if [[ -z $stepfail ]]; then row=PASS; printf '%sPASS%s\n' "$C_G" "$C_0"
+      else row=FAIL; fails=$((fails+1)); printf '%sFAIL%s %s  (%s)\n' "$C_R" "$C_0" "$stepfail" "$log"; fi
+      printf '%s\t%s\t%s\t%s\n' "$id" "$seed" "$row" "$stepfail" >>"$results"
+    done
+  done
+  echo; log "results: $results"
+  if (( fails == 0 )); then ok "all passed"; else warn "$fails failed"; return 1; fi
+}
+
+cmd_ssh() { local n=${1:-lab-main-cp}; [[ $n == lab-* ]] || die "only lab VMs"; multipass shell "$n"; }
+cmd_env() { echo "export KUBECONFIG=\"$LAB_HOME/kubeconfig\""; }
+
+main() {
+  local cmd=${1:-help}; shift || true
+  case "$cmd" in
+    doctor) cmd_doctor "$@" ;;
+    up) cmd_up "$@" ;;
+    stop) cmd_stop "$@" ;;
+    down) cmd_down "$@" ;;
+    status) cmd_status "$@" ;;
+    snapshot) cmd_snapshot "$@" ;;
+    restore) cmd_restore "$@" ;;
+    ssh) cmd_ssh "$@" ;;
+    env) cmd_env "$@" ;;
+    list) cmd_list "$@" ;;
+    practice) cmd_practice "$@" ;;
+    task) cmd_task "$@" ;;
+    grade) cmd_grade "$@" ;;
+    solution) cmd_solution "$@" ;;
+    end) cmd_end "$@" ;;
+    q) cmd_q "$@" ;;
+    selftest) cmd_selftest "$@" ;;
+    help|-h|--help) usage ;;
+    *) usage; die "unknown command: $cmd" ;;
+  esac
+}
+main "$@"

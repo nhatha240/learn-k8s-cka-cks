@@ -1,0 +1,8 @@
+id: cka-netpol-least-access
+exam: cka
+domain: services-networking
+weight: 7
+difficulty: 2
+context: lab-main
+requires: []
+time_estimate: 8m

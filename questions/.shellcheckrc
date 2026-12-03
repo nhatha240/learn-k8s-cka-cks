@@ -1,0 +1,2 @@
+# Question vars come from params.sh at runtime (printf -v), invisible to shellcheck.
+disable=SC2154
