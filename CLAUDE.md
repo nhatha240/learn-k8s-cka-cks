@@ -57,6 +57,13 @@ make install                    # links bin/lab into ~/.local/bin
   API server must be a lab VM), assert.sh (check/finish + predicates), params.sh, versions.env (`IMG_*`), and the
   question's params.sh. Always use `k` (kubectl with an explicit --context), never bare kubectl.
 - Session state lives in `~/.k8s-exam-lab/session/` (tasks, rendered params, logs).
+- Host→VM commands go through `mp_exec` (lib/vm.sh): **ssh with the lab key** to the IP cached in
+  `~/.k8s-exam-lab/hosts`, with a fallback to `multipass exec` before the key exists. Never call `multipass exec`
+  directly. On macOS 1.17 the client burns a full host core for the whole command, and it **hangs forever when
+  stdout is /dev/null**.
+- Laptop CPU contention (other apps + VMs) can starve the CP. kube-apiserver/etcd liveness probes are relaxed via
+  `cluster/kubeadm-patches/`. Every phase has a watchdog (`LAB_PHASE_TIMEOUT`, 600s). Selftest reports `INFRA`
+  instead of FAIL when the API is unhealthy. If a CP gets stuck in an overload loop, `lab restore` recovers it.
 - Known gotchas: macOS tar needs `COPYFILE_DISABLE=1 --no-xattrs`. Snap-confined multipass on Linux can't read
   host /tmp, so use `$LAB_HOME/tmp`. With pipefail, `cmd | awk '{...; exit}'` dies of SIGPIPE.
   Don't use 192.168.0.0/16 for pods (overlaps Multipass).
@@ -98,8 +105,8 @@ Pass marks: CKA 66%, CKS 67%. An exam has 16-17 questions and lasts 2h.
 
 ## Stage status (update this as work progresses)
 - [x] 0. Host check, plan approved, multipass + yq installed
-- [ ] 1. Clusters up + clean snapshots
-- [ ] 2. 10 CKA questions passing selftest
+- [~] 1. Clusters up + clean snapshots. lab-main done (v1.37.3, Cilium, snapshot `clean`). lab-upgrade NOT built/tested yet
+- [x] 2. 10 CKA questions passing selftest (2026-12-03; every FAULT/MODE variant covered)
 - [ ] 3. Full CKA bank
 - [ ] 4. CKS bank
 - [ ] 5. Exam mode + grading + stats

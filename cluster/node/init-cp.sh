@@ -23,6 +23,8 @@ localAPIEndpoint:
 nodeRegistration:
   name: $(hostname)
   criSocket: unix:///run/containerd/containerd.sock
+patches:
+  directory: /opt/lab/cluster/kubeadm-patches
 $SKIP
 ---
 apiVersion: kubeadm.k8s.io/v1beta4

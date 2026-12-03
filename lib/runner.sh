@@ -23,18 +23,42 @@ bundle_push() {
   vm_push_bundle "$RUNNER_VM" >/dev/null
 }
 
+# with_timeout <seconds> <cmd...>: macOS has no timeout(1). Kills the command (e.g. a hung multipass exec).
+with_timeout() {
+  local t=$1; shift
+  "$@" & local pid=$!
+  ( sleep "$t"; kill -TERM "$pid" 2>/dev/null; sleep 5; kill -KILL "$pid" 2>/dev/null ) & local w=$!
+  local rc=0; wait "$pid" || rc=$?
+  kill "$w" 2>/dev/null; wait "$w" 2>/dev/null || true
+  return $rc
+}
+
 # q_exec <id> <phase> <seed> [logfile]: run a question script in the VM; returns its exit code.
+# Each phase gets LAB_PHASE_TIMEOUT seconds (default 600); exit 124 on timeout.
 q_exec() {
-  local id=$1 phase=$2 seed=$3 log=${4:-/dev/stdout} qd
+  local id=$1 phase=$2 seed=$3 log=${4:-/dev/stdout} qd rc=0
   qd=$(q_dir "$id")
-  multipass exec "$RUNNER_VM" -- env LAB_SEED="$seed" LAB_QID="$id" LAB_QDIR="/opt/lab/$qd" \
-    bash "/opt/lab/$qd/$phase.sh" >>"$log" 2>&1
+  with_timeout "${LAB_PHASE_TIMEOUT:-600}" mp_exec "$RUNNER_VM" \
+    env LAB_SEED="$seed" LAB_QID="$id" LAB_QDIR="/opt/lab/$qd" \
+    bash "/opt/lab/$qd/$phase.sh" >>"$log" 2>&1 || rc=$?
+  (( rc == 143 || rc == 137 )) && { echo "TIMEOUT: $phase exceeded ${LAB_PHASE_TIMEOUT:-600}s" >>"$log"; rc=124; }
+  return $rc
+}
+
+# api_healthy [cluster] [seconds]: wait until the API server answers /readyz.
+api_healthy() {
+  local c=${1:-lab-main} t=${2:-300} end
+  end=$(( $(date +%s) + t ))
+  until with_timeout 20 mp_exec "$RUNNER_VM" kubectl --context "$c" get --raw /readyz >/dev/null 2>&1; do
+    (( $(date +%s) < end )) || return 1
+    sleep 5
+  done
 }
 
 # q_params <id> <seed> -> NAME=value lines
 q_params() {
   local qd; qd=$(q_dir "$1")
-  multipass exec "$RUNNER_VM" -- env LAB_SEED="$2" LAB_QID="$1" LAB_QDIR="/opt/lab/$qd" \
+  mp_exec "$RUNNER_VM" env LAB_SEED="$2" LAB_QID="$1" LAB_QDIR="/opt/lab/$qd" \
     bash -c '. /opt/lab/lib/question.sh >/dev/null && params_dump'
 }
 
@@ -62,7 +86,7 @@ variant_seeds() {   # variant_seeds <id> <min>
   local id=$1 min=${2:-2} qd
   qd=$(q_dir "$id")
   # shellcheck disable=SC2016  # runs inside the VM
-  multipass exec "$RUNNER_VM" -- env LAB_QID="$id" LAB_QDIR="/opt/lab/$qd" MIN="$min" bash -c '
+  mp_exec "$RUNNER_VM" env LAB_QID="$id" LAB_QDIR="/opt/lab/$qd" MIN="$min" bash -c '
     seen=" "; out=""; n=0
     for s in $(seq 1 40); do
       v=$(LAB_SEED=$s bash -c ". /opt/lab/lib/question.sh >/dev/null && echo \${FAULT:-}\${MODE:-}")

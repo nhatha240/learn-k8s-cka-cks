@@ -36,8 +36,26 @@ vm_state()  {
 }
 vm_ip()     { multipass info "$1" --format json | jq -r --arg n "$1" '.info[$n].ipv4[0]'; }
 
-vm_exec()   { local n=$1; shift; multipass exec "$n" -- "$@"; }
-vm_sudo()   { local n=$1; shift; multipass exec "$n" -- sudo "$@"; }
+# Run a command in a VM. Prefer ssh with the lab key: `multipass exec` keeps one host core busy for the whole
+# command (starving the VMs on small laptops), and on macOS 1.17 it hangs forever when stdout is /dev/null.
+# Falls back to multipass exec (through a pipe) before the lab key is installed.
+vm_cached_ip() { awk -v n="$1" '$2==n {print $1; exit}' "$LAB_HOME/hosts" 2>/dev/null; }
+vm_ssh() {
+  local n=$1 ip; shift
+  ip=$(vm_cached_ip "$n"); [[ -n $ip && -f $LAB_HOME/id_ed25519 ]] || return 255
+  ssh -i "$LAB_HOME/id_ed25519" -o BatchMode=yes -o ConnectTimeout=8 -o LogLevel=ERROR \
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+      -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+      "ubuntu@$ip" "$(printf '%q ' "$@")" </dev/null
+}
+mp_exec() {
+  local n=$1 rc=0; shift
+  vm_ssh "$n" "$@" || rc=$?
+  (( rc != 255 )) && return $rc
+  multipass exec "$n" -- "$@" | cat; return "${PIPESTATUS[0]}"
+}
+vm_exec()   { local n=$1; shift; mp_exec "$n" "$@"; }
+vm_sudo()   { local n=$1; shift; mp_exec "$n" sudo "$@"; }
 
 # Copy the repo's node scripts + versions.env into /opt/lab in the VM.
 vm_push_bundle() {
@@ -45,7 +63,7 @@ vm_push_bundle() {
   tgz="$(mktemp "$LAB_HOME/tmp/bundle.XXXXXX")"
   local parts=(versions.env cluster lib)
   [[ -d $LAB_ROOT/questions ]] && parts+=(questions)
-  COPYFILE_DISABLE=1 tar --no-xattrs -C "$LAB_ROOT" -czf "$tgz" "${parts[@]}"
+  COPYFILE_DISABLE=1 tar --no-xattrs --no-fflags -C "$LAB_ROOT" -czf "$tgz" "${parts[@]}"
   multipass transfer "$tgz" "$n:/tmp/lab-bundle.tgz"
   rm -f "$tgz"
   vm_sudo "$n" bash -c 'rm -rf /opt/lab && mkdir -p /opt/lab && tar -C /opt/lab -xzf /tmp/lab-bundle.tgz && rm /tmp/lab-bundle.tgz'

@@ -376,6 +376,10 @@ cmd_selftest() {
     for seed in $seeds; do
       log="$dir/$id-$seed.log"; stepfail=""
       printf '%-34s seed %-6s ' "$id" "$seed"
+      if ! api_healthy lab-main 300; then
+        printf '%sINFRA%s API server not healthy, skipped\n' "$C_Y" "$C_0"
+        printf '%s\t%s\tINFRA\tapi-unhealthy\n' "$id" "$seed" >>"$results"; fails=$((fails+1)); continue
+      fi
       q_exec "$id" cleanup "$seed" "$log" || true
       echo "### setup" >>"$log";    q_exec "$id" setup "$seed" "$log" || stepfail="setup-error"
       if [[ -z $stepfail ]]; then echo "### check (must fail)" >>"$log"; if q_exec "$id" check "$seed" "$log"; then stepfail="check-passed-before-solution"; fi; fi
@@ -383,7 +387,9 @@ cmd_selftest() {
       if [[ -z $stepfail ]]; then echo "### check (must pass)" >>"$log"; q_exec "$id" check "$seed" "$log" || stepfail="check-failed-after-solution"; fi
       echo "### cleanup" >>"$log"
       q_exec "$id" cleanup "$seed" "$log" || stepfail="${stepfail:-cleanup-error}"
-      left=$(vm_exec "$RUNNER_VM" kubectl get ns -l "lab-question=$id" -o name 2>/dev/null | tr '\n' ' ')
+      left=$(with_timeout 30 mp_exec "$RUNNER_VM" kubectl get ns -l "lab-question=$id" -o name 2>/dev/null | tr '\n' ' ')
+      # infra trouble during the run is reported as INFRA, not as a broken question
+      if [[ -n $stepfail ]] && ! api_healthy lab-main 5; then stepfail="infra:$stepfail"; fi
       [[ -z $left ]] || stepfail="${stepfail:-leftover:$left}"
       if [[ -z $stepfail ]]; then row=PASS; printf '%sPASS%s\n' "$C_G" "$C_0"
       else row=FAIL; fails=$((fails+1)); printf '%sFAIL%s %s  (%s)\n' "$C_R" "$C_0" "$stepfail" "$log"; fi

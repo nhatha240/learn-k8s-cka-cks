@@ -19,8 +19,8 @@ The log says `stat /etc/kubernetes/scheduler.config: no such file`. Fix the flag
 <!-- FAULT=command -->
 The container cannot start: `exec: "kube-schedular": executable file not found`. Fix the first `command` entry to `kube-scheduler`.
 <!-- /FAULT -->
-<!-- FAULT=port -->
-Someone added `--secure-port=10299`, but the liveness/startup probes still check port 10259. The kubelet keeps killing the container. Remove the flag, or make the probes match it.
+<!-- FAULT=config-flag -->
+The log says `open /etc/kubernetes/scheduler-config.yaml: no such file or directory`. Someone added a `--config` flag that points to a file that does not exist. Remove the flag. If you really needed a config file, create a valid `KubeSchedulerConfiguration` and mount it into the pod with a hostPath volume.
 <!-- /FAULT -->
 
 The kubelet watches `/etc/kubernetes/manifests` and recreates the static pod by itself within ~20 s. No `kubectl apply` is needed.

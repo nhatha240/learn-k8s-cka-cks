@@ -1,0 +1,8 @@
+# Laptop VMs get CPU-starved for short bursts. The kubeadm defaults (liveness timeout 15s x 8)
+# then kill the API server mid-exam. Relaxed for the lab only; everything else stays kubeadm default.
+spec:
+  containers:
+  - name: kube-apiserver
+    livenessProbe:
+      timeoutSeconds: 30
+      failureThreshold: 20

@@ -2,7 +2,7 @@ id: cka-gateway-httproute
 exam: cka
 domain: services-networking
 weight: 7
-difficulty: 2
+difficulty: 3
 context: lab-main
 requires: []
 time_estimate: 8m

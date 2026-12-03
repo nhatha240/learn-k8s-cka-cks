@@ -1,0 +1,7 @@
+# See kube-apiserver0+strategic.yaml
+spec:
+  containers:
+  - name: etcd
+    livenessProbe:
+      timeoutSeconds: 30
+      failureThreshold: 20
