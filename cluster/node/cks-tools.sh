@@ -37,8 +37,10 @@ if [[ $ROLE == cp ]]; then
 fi
 
 if [[ $ROLE == worker ]]; then
-  # --- strace (runtime investigation tasks; Ubuntu archive package) ---
-  command -v strace >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq strace >/dev/null
+  # --- strace (runtime investigation tasks) + bzip2 (gVisor tarball); Ubuntu archive packages ---
+  if ! command -v strace >/dev/null || ! command -v bzip2 >/dev/null; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq strace bzip2 >/dev/null
+  fi
   # --- falco ---
   if ! grep -q "$FALCO_VERSION" <<<"$(/usr/bin/falco --version 2>/dev/null)"; then
     fetch "https://download.falco.org/packages/bin/$UARCH/falco-$FALCO_VERSION-$UARCH.tar.gz" "$W/falco.tgz" "$(sha FALCO)"

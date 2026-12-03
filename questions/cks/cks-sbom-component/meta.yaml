@@ -1,0 +1,8 @@
+id: cks-sbom-component
+exam: cks
+domain: supply-chain-security
+weight: 6
+difficulty: 2
+context: lab-main
+requires: [trivy]
+time_estimate: 9m
