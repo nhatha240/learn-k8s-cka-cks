@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Host-only tests for lib/exam.sh: picker quotas, exclusive groups, determinism, history JSON. No VM needed.
+set -euo pipefail
+LAB_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+export LAB_ROOT LAB_HOME="$TMP/home" LAB_HISTORY_DIR="$TMP/history" NO_COLOR=1
+# shellcheck source=../lib/common.sh
+. "$LAB_ROOT/lib/common.sh"
+# shellcheck source=../lib/vm.sh
+. "$LAB_ROOT/lib/vm.sh"
+# shellcheck source=../lib/runner.sh
+. "$LAB_ROOT/lib/runner.sh"
+# shellcheck source=../lib/session.sh
+. "$LAB_ROOT/lib/session.sh"
+# shellcheck source=../lib/exam.sh
+. "$LAB_ROOT/lib/exam.sh"
+
+fails=0
+t() { if "${@:2}"; then printf 'ok   %s\n' "$1"; else printf 'FAIL %s\n' "$1"; fails=$((fails+1)); fi; }
+
+ids_of() { awk '{print $1}' <<<"$1"; }
+quota_ok() {   # CKA 17 tasks: largest remainder of 30/25/20/15/10 -> 5/4/3/3/2
+  local got; got=$(for id in $(ids_of "$1"); do q_meta "$id" domain; done | sort | uniq -c | awk '{printf "%s=%s ", $2, $1}')
+  [[ $got == "cluster-architecture=4 services-networking=3 storage=2 troubleshooting=5 workloads-scheduling=3 " ]] || { echo "  got: $got"; return 1; }
+}
+no_exclusive_clash() { [[ -z $(for id in $(ids_of "$1"); do q_meta "$id" exclusive; done | grep . | sort | uniq -d) ]]; }
+no_duplicates() { [[ -z $(ids_of "$1" | sort | uniq -d) ]]; }
+seeds_valid() { awk '$2 < 1 || $2 > 99999 {bad=1} END {exit bad}' <<<"$1"; }
+
+varied=""
+for seed in 1 2 3 17 4242 99999; do
+  p=$(exam_pick cka "$seed")
+  t "seed $seed: 17 tasks" [ "$(wc -l <<<"$p" | tr -d ' ')" = 17 ]
+  t "seed $seed: domain quotas" quota_ok "$p"
+  t "seed $seed: one question per exclusive group" no_exclusive_clash "$p"
+  t "seed $seed: no duplicate questions" no_duplicates "$p"
+  t "seed $seed: task seeds in range" seeds_valid "$p"
+  t "seed $seed: deterministic" [ "$p" = "$(exam_pick cka "$seed")" ]
+  varied="$varied$(ids_of "$p" | head -1) "
+done
+t "different seeds give different exams" [ "$(tr ' ' '\n' <<<"$varied" | grep . | sort -u | wc -l | tr -d ' ')" -gt 1 ]
+empty_bank_fails() { ! (exam_pick cks 1) >/dev/null 2>&1; }
+t "empty bank is an error" empty_bank_fails
+
+# history JSON from a scores file
+mkdir -p "$SESSION_DIR"; echo "1 cka-rbac-sa 1" >"$SESSION_DIR/tasks"
+session_set mode exam; session_set exam cka; session_set seed 9; session_set started 1000
+printf '1 cka-rbac-sa cluster-architecture 4 2 2 4.0\n2 cka-pv-pvc-pod storage 6 0 3 0.0\n' >"$TMP/scores"
+history_save "$TMP/scores" >/dev/null
+f=$(ls "$LAB_HISTORY_DIR"/*.json)
+t "history: percent" [ "$(jq .percent "$f")" = 40 ]
+t "history: failed below pass mark" [ "$(jq .passed "$f")" = false ]
+t "history: tasks recorded" [ "$(jq '.tasks | length' "$f")" = 2 ]
+t "history: seed is a number" [ "$(jq '.seed | type' "$f")" = '"number"' ]
+stats_ok() { grep -q "BY DOMAIN" <<<"$(cmd_stats)"; }
+t "stats renders" stats_ok
+
+echo
+if (( fails == 0 )); then echo "all passed"; else echo "$fails failed"; exit 1; fi

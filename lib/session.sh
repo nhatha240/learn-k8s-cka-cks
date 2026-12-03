@@ -36,7 +36,8 @@ session_show_task() {   # session_show_task <n>
   read -r id seed <<<"$(session_task "$n")"
   [[ -n $id ]] || die "no task $n in this session"
   qd=$(q_dir "$id")
-  printf '%s── Task %s ── %s  (%s pts, %s)%s\n\n' "$C_B" "$n" "$(q_meta "$id" domain)" "$(q_meta "$id" weight)" "$(q_meta "$id" time_estimate)" "$C_0"
+  local flag=""; grep -qx "$n" "$SESSION_DIR/flags" 2>/dev/null && flag="  [FLAGGED]"
+  printf '%s── Task %s ── %s  (%s pts, %s)%s%s\n\n' "$C_B" "$n" "$(q_meta "$id" domain)" "$(q_meta "$id" weight)" "$(q_meta "$id" time_estimate)" "$flag" "$C_0"
   render "$LAB_ROOT/$qd/task.md" "$SESSION_DIR/params/$n.env"
   echo
 }

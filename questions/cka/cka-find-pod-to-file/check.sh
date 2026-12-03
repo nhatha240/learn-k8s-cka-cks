@@ -4,7 +4,7 @@
 expected() {
   case $MODE in
     restarts) k get pods -n "$NS" -o jsonpath='{range .items[*]}{.status.containerStatuses[0].restartCount} {.metadata.name}{"\n"}{end}' | sort -rn | head -1 | awk '{print $2}' ;;
-    logline)  local p; for p in $(k get pods -n "$NS" -o name); do k logs -n "$NS" "$p" --tail=50 2>/dev/null | grep -qF "$ERR" && echo "${p#pod/}"; done ;;
+    logline)  local p; for p in $(k get pods -n "$NS" -o name); do grep -qF "$ERR" <<<"$(k logs -n "$NS" "$p" --tail=50 2>/dev/null)" && echo "${p#pod/}"; done ;;
     label)    k get pods -n "$NS" -l "team=$TEAM" -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort ;;
   esac
 }

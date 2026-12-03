@@ -7,7 +7,7 @@ check "CSR has usage 'client auth'" jp_match 'client auth' "${C[@]}" -o jsonpath
 check "CSR requested 24h (86400s)" jp_eq 86400 "${C[@]}" -o jsonpath='{.spec.expirationSeconds}'
 check "CSR is Approved and issued" jp_match 'Approved' "${C[@]}" -o jsonpath='{.status.conditions[*].type}'
 cert_ok() {
-  openssl x509 -in "$CERTDIR/$USERN.crt" -noout -subject 2>/dev/null | grep -q "CN *= *$USERN" &&
+  grep -q "CN *= *$USERN" <<<"$(openssl x509 -in "$CERTDIR/$USERN.crt" -noout -subject 2>/dev/null)" &&
   openssl verify -CAfile /etc/kubernetes/pki/ca.crt "$CERTDIR/$USERN.crt" >/dev/null 2>&1
 }
 check "$CERTDIR/$USERN.crt is signed by the cluster CA for CN=$USERN" cert_ok

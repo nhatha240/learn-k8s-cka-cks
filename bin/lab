@@ -13,6 +13,8 @@ export LAB_ROOT
 . "$LAB_ROOT/lib/runner.sh"
 # shellcheck source=../lib/session.sh
 . "$LAB_ROOT/lib/session.sh"
+# shellcheck source=../lib/exam.sh
+. "$LAB_ROOT/lib/exam.sh"
 
 mkdir -p "$LAB_HOME/logs" "$LAB_HOME/tmp"
 chmod 700 "$LAB_HOME"
@@ -33,6 +35,11 @@ Cluster:
   lab env                        print 'export KUBECONFIG=...' for the lab kubeconfig
 
 Practice / exam:
+  lab exam cka|cks [--seed N]    start a 2h mock exam (16-17 tasks, same seed = same exam)
+  lab time                       time left in the exam
+  lab flag [n]                   toggle a flag on task n (no n: list flagged tasks)
+  lab stats                      results history: exams, domains, weakest questions
+  lab web [--port N] [--no-open] local web UI: timer, tasks, terminal, grading (default port 7680)
   lab practice <id> [--seed N]   set up one question (random variant unless --seed)
   lab task [n]                   show task n (default: all)
   lab grade                      grade the current session
@@ -55,6 +62,7 @@ cmd_doctor() {
     if [[ $(host_os) == Darwin ]]; then echo "    brew install --cask multipass"; else echo "    sudo snap install multipass"; fi
   fi
   if need jq; then ok "jq"; else bad=1; warn "jq missing: brew install jq (macOS) | sudo apt install jq (Linux)"; fi
+  if need python3; then ok "python3 (web UI)"; else warn "python3 missing: needed for 'lab web' (xcode-select --install | sudo apt install python3)"; fi
   if need kubectl; then ok "kubectl (optional on host)"; else echo "  - kubectl not on host (optional; use the in-VM terminal)"; fi
   mem=$(host_mem_gb)
   if (( mem < 12 )); then bad=1; warn "need >= 12 GB RAM (have $mem GB)"
@@ -318,6 +326,10 @@ cmd_practice() {
 
 cmd_task() {
   session_active || die "no active session - start one with 'lab practice <id>' or 'lab exam'"
+  if [[ ${2:-} == --raw ]]; then   # rendered markdown only (web UI)
+    local rid; read -r rid _ <<<"$(session_task "$1")"; [[ -n $rid ]] || die "no task $1 in this session"
+    render "$LAB_ROOT/$(q_dir "$rid")/task.md" "$SESSION_DIR/params/$1.env"; return
+  fi
   if [[ -n ${1:-} ]]; then session_show_task "$1"; return; fi
   local n; for n in $(seq 1 "$(session_count)"); do session_show_task "$n"; done
 }
@@ -326,7 +338,7 @@ grade_one() {   # grade_one <n> -> prints check output; echoes "x y" score to fd
   local n=$1 id seed out x y
   read -r id seed <<<"$(session_task "$n")"
   out=$(q_exec "$id" check "$seed" 2>&1) || true
-  printf '%s\n' "$out" | grep -v '^SCORE'
+  printf '%s\n' "$out" | grep -v '^SCORE' || true
   x=$(printf '%s\n' "$out" | awk '/^SCORE/ {split($2,a,"/"); print a[1]}' | tail -1)
   y=$(printf '%s\n' "$out" | awk '/^SCORE/ {split($2,a,"/"); print a[2]}' | tail -1)
   echo "${x:-0} ${y:-1}" >&3
@@ -336,12 +348,12 @@ cmd_grade() {
   session_active || die "no active session"
   bundle_push
   local n id seed w x y pts total=0 max=0 sf
-  sf="$SESSION_DIR/scores"; : >"$sf"
+  sf="$SESSION_DIR/scores"; : >"$sf"; mkdir -p "$SESSION_DIR/grade"
   for n in $(seq 1 "$(session_count)"); do
     read -r id seed <<<"$(session_task "$n")"
     w=$(q_meta "$id" weight)
     printf '%s[%s] %s%s\n' "$C_B" "$n" "$id" "$C_0"
-    grade_one "$n" 3>"$SESSION_DIR/score.tmp"
+    grade_one "$n" 3>"$SESSION_DIR/score.tmp" | tee "$SESSION_DIR/grade/$n.txt"
     read -r x y <"$SESSION_DIR/score.tmp"
     pts=$(awk -v w="$w" -v x="$x" -v y="$y" 'BEGIN{printf "%.1f", (y>0? w*x/y : 0)}')
     echo "$n $id $(q_meta "$id" domain) $w $x $y $pts" >>"$sf"
@@ -353,6 +365,8 @@ cmd_grade() {
     total=$(awk -v a="$total" -v b="$pts" 'BEGIN{print a+b}'); max=$((max + w))
   done <"$sf"
   printf '\nTOTAL %s / %s  (%s%%)\n' "$total" "$max" "$(awk -v a="$total" -v b="$max" 'BEGIN{printf "%d", (b>0? 100*a/b : 0)}')"
+  grade_summary "$sf" "$(session_get exam)"
+  [[ -n $(session_get graded) ]] || history_save "$sf"
   session_set graded "$(date +%s)"
 }
 
@@ -421,6 +435,31 @@ cmd_selftest() {
   if (( fails == 0 )); then ok "all passed"; else warn "$fails failed"; return 1; fi
 }
 
+# Web UI: make sure the in-VM terminal (ttyd) runs, then serve the UI on 127.0.0.1.
+web_terminal() {
+  [[ $(vm_state "$RUNNER_VM") == Running ]] || { warn "$RUNNER_VM is not running: the terminal starts after 'lab up'"; return 0; }
+  local tok="$LAB_HOME/ttyd-token"
+  [[ -s $tok ]] || ( umask 077; od -An -tx1 -N16 /dev/urandom | tr -d ' \n' >"$tok" )
+  if ! { multipass transfer "$LAB_ROOT/versions.env" "$RUNNER_VM:/tmp/lab-versions.env" &&
+         multipass transfer "$LAB_ROOT/cluster/node/terminal.sh" "$RUNNER_VM:/tmp/lab-terminal.sh" &&
+         vm_sudo "$RUNNER_VM" bash /tmp/lab-terminal.sh /tmp/lab-versions.env "$(cat "$tok")"; }; then
+    warn "could not start the web terminal"
+  fi
+}
+cmd_web() {
+  local port=${LAB_WEB_PORT:-7680} open=1
+  while [[ $# -gt 0 ]]; do
+    case $1 in --port) port=${2:-}; shift 2 ;; --no-open) open=0; shift ;; *) die "usage: lab web [--port N] [--no-open]" ;; esac
+  done
+  [[ $port =~ ^[0-9]+$ ]] || die "--port must be a number"
+  need python3 || die "python3 is required for the web UI (run 'lab doctor')"
+  web_terminal
+  if (( open )); then
+    ( sleep 1; if need open; then open "http://127.0.0.1:$port/"; elif need xdg-open; then xdg-open "http://127.0.0.1:$port/"; fi ) >/dev/null 2>&1 &
+  fi
+  TTYD_PORT=$TTYD_PORT exec python3 "$LAB_ROOT/web/server.py" --port "$port"
+}
+
 cmd_ssh() { local n=${1:-lab-main-cp}; [[ $n == lab-* ]] || die "only lab VMs"; multipass shell "$n"; }
 cmd_env() { echo "export KUBECONFIG=\"$LAB_HOME/kubeconfig\""; }
 
@@ -438,6 +477,11 @@ main() {
     env) cmd_env "$@" ;;
     list) cmd_list "$@" ;;
     practice) cmd_practice "$@" ;;
+    exam) cmd_exam "$@" ;;
+    time) cmd_time "$@" ;;
+    flag) cmd_flag "$@" ;;
+    stats) cmd_stats "$@" ;;
+    web) cmd_web "$@" ;;
     task) cmd_task "$@" ;;
     grade) cmd_grade "$@" ;;
     solution) cmd_solution "$@" ;;

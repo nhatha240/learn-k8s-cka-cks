@@ -14,7 +14,7 @@ Phòng thi giả lập theo phong cách killer.sh:
 | | |
 |---|---|
 | Máy | macOS (Intel hoặc Apple Silicon) hoặc Linux. **≥16 GB RAM**, ~60 GB ổ trống, ≥8 luồng CPU nên có |
-| Công cụ | `multipass`, `jq`, `make`, `git` (kubectl/helm trên máy **không bắt buộc**) |
+| Công cụ | `multipass`, `jq`, `make`, `git`, `python3` (cho web UI; macOS có sẵn qua `xcode-select --install`). kubectl/helm trên máy **không bắt buộc** |
 | Mạng | Lần dựng đầu cần internet để tải image Ubuntu, gói Kubernetes và container image |
 
 ```bash
@@ -32,6 +32,7 @@ git clone git@github.com:nhatha240/learn-k8s-cka-cks.git && cd learn-k8s-cka-cks
 make install          # tạo symlink ~/.local/bin/lab (không cần sudo), sau đó chạy lab doctor
 lab doctor            # kiểm tra máy
 lab up                # dựng cluster lần đầu: 30–45 phút, rồi tự chụp snapshot "clean"
+lab web               # mở giao diện web: http://127.0.0.1:7680
 ```
 
 | Cluster | Node | Phiên bản | CNI | Dùng cho |
@@ -40,6 +41,32 @@ lab up                # dựng cluster lần đầu: 30–45 phút, rồi tự c
 | `lab-upgrade` | lab-upg-cp + 1 worker | v1.36 | Calico | upgrade, etcd restore, CNI, API server hỏng |
 
 Máy dưới 24 GB RAM thì `lab-upgrade` chỉ được bật khi câu hỏi cần đến nó.
+
+## Web UI (cách dùng chính)
+
+`lab web` mở phòng thi trên trình duyệt: đồng hồ 2 tiếng, danh sách bài, đề bài, **terminal thật vào `lab-main-cp`** ngay trong trang, nút chấm điểm, lời giải (mở sau khi chấm) và thống kê theo domain.
+
+- Server chỉ lắng nghe trên `127.0.0.1`. Mỗi lần chạy sinh một token ngẫu nhiên, nên trang web khác không điều khiển được lab của bạn.
+- Terminal là [ttyd](https://github.com/tsl0922/ttyd) (bản pin + checksum) chạy trong VM, chỉ truy cập được qua mạng host-only của Multipass.
+- Trong lúc thi, tên câu hỏi bị ẩn (giống đề thật). Sau khi chấm mới hiện tên, tiêu chí đạt/trượt và lời giải.
+
+`lab web --port 8080` để đổi cổng, `--no-open` để không tự mở trình duyệt.
+
+## Thi thử
+
+```bash
+lab exam cka                     # 17 câu chia theo tỉ trọng domain, 2 giờ. Thêm --seed N để thi lại đúng đề đó
+lab task 3                       # xem câu 3   (lab task: xem tất cả)
+lab flag 3                       # gắn/bỏ cờ câu 3
+lab time                         # thời gian còn lại
+lab grade                        # chấm: điểm từng câu, theo domain, ĐẠT/TRƯỢT (CKA 66%, CKS 67%)
+lab stats                        # lịch sử: các lần thi, % theo domain, những câu yếu nhất
+```
+
+Đề được chọn theo tỉ trọng chính thức (CKA: Troubleshooting 30%, Cluster Architecture 25%, Services & Networking 20%, Workloads 15%, Storage 10%).
+Câu có thể đụng nhau (cùng sửa kubelet, CoreDNS, StorageClass mặc định, hoặc cùng cần `lab-upgrade`) không bao giờ vào chung một đề.
+
+Kết quả lần chấm **đầu tiên** của mỗi phiên được lưu vào `history/*.json` trong repo, nên tiến độ đồng bộ qua git giữa các máy.
 
 ## Luyện tập
 
@@ -53,8 +80,6 @@ lab end                          # dọn dẹp
 lab restore                      # cluster hỏng nặng: đưa về snapshot sạch (~5 phút)
 ```
 
-Chế độ thi đầy đủ (`lab exam cka`: 16–17 câu, 2 giờ, đạt từ 66%), thống kê và web UI đang được phát triển.
-
 ## Kiểm tra ngân hàng câu hỏi (selftest)
 
 Mỗi câu phải qua đủ chu trình: `setup` → `check` **phải trượt**; `solution` → `check` **phải đạt**; `cleanup` → không để lại gì.
@@ -63,6 +88,7 @@ Selftest tự chọn seed sao cho **mọi biến thể lỗi** của câu đều
 ```bash
 make selftest                     # toàn bộ (vài giờ), hoặc:
 lab selftest cka-etcd-restore     # một vài câu
+make test                         # test nhanh không cần VM: bộ chọn đề, history, web server
 ```
 Kết quả nằm ở `~/.k8s-exam-lab/selftest/<thời-gian>/results.tsv`, kèm log từng bước.
 `INFRA` nghĩa là API server không khỏe trong lúc chạy (máy thiếu CPU), không phải câu hỏi sai. Hãy chạy lại câu đó.

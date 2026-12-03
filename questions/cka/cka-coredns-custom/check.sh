@@ -2,7 +2,7 @@
 # shellcheck source=../../../lib/question.sh
 . /opt/lab/lib/question.sh
 lookup() { k run "dns-$RANDOM" -n "$NS" --image="$IMG_BUSYBOX" --restart=Never --rm -i --quiet -- nslookup "$1" 2>/dev/null; }
-resolves_to() { lookup "$1" | awk '/^Name:/ {f=1} f && /^Address/ {print $NF}' | grep -qx "$2"; }
+resolves_to() { grep -qx "$2" <<<"$(lookup "$1" | awk '/^Name:/ {f=1} f && /^Address/ {print $NF}')"; }
 svcip=$(k -n "$NS" get svc backend -o jsonpath='{.spec.clusterIP}')
 check "CoreDNS Pods Ready" eventually 60 pods_ready kube-system k8s-app=kube-dns 5s
 if [[ $MODE == hosts ]]; then

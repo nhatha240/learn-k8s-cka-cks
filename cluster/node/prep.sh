@@ -35,7 +35,7 @@ apt-get install -y -qq apt-transport-https ca-certificates curl gpg jq bash-comp
   apparmor-utils auditd conntrack socat ethtool ebtables >/dev/null
 
 # --- containerd + runc (pinned static binaries) ---
-if ! command -v containerd >/dev/null || ! containerd --version | grep -q "v$CONTAINERD_VERSION"; then
+if ! command -v containerd >/dev/null || ! grep -q "v$CONTAINERD_VERSION" <<<"$(containerd --version)"; then
   sha_var="CONTAINERD_SHA256_$ARCH"; fetch \
     "https://github.com/containerd/containerd/releases/download/v$CONTAINERD_VERSION/containerd-$CONTAINERD_VERSION-linux-$ARCH.tar.gz" \
     /tmp/containerd.tgz "${!sha_var}"

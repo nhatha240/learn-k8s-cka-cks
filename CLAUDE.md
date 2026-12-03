@@ -64,6 +64,17 @@ make install                    # links bin/lab into ~/.local/bin
 - Laptop CPU contention (other apps + VMs) can starve the CP. kube-apiserver/etcd liveness probes are relaxed via
   `cluster/kubeadm-patches/`. Every phase has a watchdog (`LAB_PHASE_TIMEOUT`, 600s). Selftest reports `INFRA`
   instead of FAIL when the API is unhealthy. If a CP gets stuck in an overload loop, `lab restore` recovers it.
+- Exam mode lives in `lib/exam.sh`: `exam_pick` (awk, seeded) fills per-domain quotas by largest remainder, max one
+  question per `exclusive:` group. The first `lab grade` of a session writes `history/<ts>-<mode>-<exam>.json`.
+- Web UI: `lab web` → `web/server.py` (python3 stdlib only, binds 127.0.0.1, per-run token + Host check, strict CSP).
+  It reads session files and runs `bin/lab` for every action (one background job at a time). Static files in
+  `web/static/` (no build step, no CDN). Terminal = ttyd (pinned in versions.env) as systemd unit `lab-ttyd` in
+  lab-main-cp, installed by `cluster/node/terminal.sh`, which `lab web` re-runs every time (snapshots roll it back).
+  It copies files to /tmp instead of pushing /opt/lab, so it never disturbs a running session. ttyd has no auth, so
+  it is served only under a secret path `/<token>/` (`~/.k8s-exam-lab/ttyd-token`, 0600): blocks DNS-rebinding
+  pages and pods on the Multipass network. Never expose ttyd on `/`.
+- `exam_pick` uses its own Park-Miller PRNG, not awk srand/rand (they differ between BSD awk, gawk and mawk).
+- `make test` = host-only tests (tests/exam.sh + web/test_server.py). No VMs needed.
 - Known gotchas: macOS tar needs `COPYFILE_DISABLE=1 --no-xattrs`. Snap-confined multipass on Linux can't read
   host /tmp, so use `$LAB_HOME/tmp`. With pipefail, `cmd | awk '{...; exit}'` dies of SIGPIPE.
   Don't use 192.168.0.0/16 for pods (overlaps Multipass).
@@ -117,5 +128,7 @@ Pass marks: CKA 66%, CKS 67%. An exam has 16-17 questions and lasts 2h.
   cka-node-maintenance (preferred affinity placement).
   `exclusive:` groups in meta.yaml must be honoured by the exam picker (stage 5).
 - [ ] 4. CKS bank
-- [ ] 5. Exam mode + grading + stats
-- [ ] 6. Web UI (Vietnamese labels, timer, task list, ttyd into CP VM). Primary interface for shared users
+- [x] 5. Exam mode + grading + stats (2026-12-03): `lab exam|time|flag|stats`, domain breakdown, pass/fail,
+  history JSON. Covered by `make test`. Not yet run as a full 17-task exam on the cluster.
+- [x] 6. Web UI (2026-12-03): `lab web`. Checked in Chrome (1440/1280/375, light + dark) against a fake session
+  with the real ttyd terminal. Not yet driven through a real `exam` → `grade` → `end` cycle.

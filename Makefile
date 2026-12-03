@@ -1,8 +1,8 @@
 SHELL := /bin/bash
 BIN_DIR ?= $(HOME)/.local/bin
-SH_FILES := $(shell find bin lib cluster questions templates -type f \( -name '*.sh' -o -path 'bin/*' \) 2>/dev/null)
+SH_FILES := $(shell find bin lib cluster questions templates tests -type f \( -name '*.sh' -o -path 'bin/*' \) 2>/dev/null)
 
-.PHONY: install uninstall doctor lint up status selftest
+.PHONY: install uninstall doctor lint test up status selftest
 install:            ## link the lab CLI into ~/.local/bin (no sudo)
 	@mkdir -p $(BIN_DIR)
 	@ln -sf $(CURDIR)/bin/lab $(BIN_DIR)/lab
@@ -15,6 +15,9 @@ doctor:
 	@bin/lab doctor
 lint:               ## shellcheck every script
 	shellcheck -x -P SCRIPTDIR $(SH_FILES)
+test:               ## host-only tests (no VMs): exam picker, history, web server
+	tests/exam.sh
+	python3 -m unittest discover -s web
 up:
 	bin/lab up
 status:

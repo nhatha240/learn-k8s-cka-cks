@@ -13,6 +13,6 @@ cm_ok() {
   [[ $cm == prod-app-config-* ]] && [[ "$(k -n "$NS" get cm "$cm" -o jsonpath='{.data.LOG_LEVEL}')" == "$LEVEL" ]]
 }
 check "Deployment uses generated ConfigMap prod-app-config-<hash> with LOG_LEVEL=$LEVEL" cm_ok
-log_ok() { k -n "$NS" logs "deploy/prod-$APP" 2>/dev/null | grep -qx "LOG_LEVEL=$LEVEL"; }
+log_ok() { grep -qx "LOG_LEVEL=$LEVEL" <<<"$(k -n "$NS" logs "deploy/prod-$APP" 2>/dev/null)"; }
 check "the running Pod sees LOG_LEVEL=$LEVEL" eventually 30 log_ok
 finish

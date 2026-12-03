@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="lab-token" content="__LAB_TOKEN__">
+<title>k8s-exam-lab</title>
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<header class="band top" id="top">
+  <div class="wrap top-grid">
+    <div>
+      <p class="eyebrow" id="eyebrow">k8s-exam-lab</p>
+      <h1 id="title">Phòng thi Kubernetes</h1>
+      <p class="lede" id="lede">Cụm thật trong máy ảo, đề sinh ngẫu nhiên theo seed, chấm bằng hành vi thật của cụm.</p>
+    </div>
+    <div class="clock-box">
+      <div class="clock" id="clock" aria-live="off">2:00:00</div>
+      <div class="stats" id="stats"></div>
+      <div class="ctl" id="ctl"></div>
+    </div>
+  </div>
+</header>
+
+<div class="job" id="job" hidden>
+  <div class="wrap">
+    <div class="job-head"><span class="spin" aria-hidden="true"></span><strong id="jobTitle">Đang chạy</strong><span id="jobTime" class="mute"></span></div>
+    <pre id="jobLog" aria-live="polite"></pre>
+  </div>
+</div>
+
+<main id="main">
+  <section class="band home" id="home" hidden aria-labelledby="h-start">
+    <div class="wrap home-grid">
+      <div class="start">
+        <h2 id="h-start">Thi thử</h2>
+        <p class="mute">2 tiếng, 16-17 bài chia theo tỉ trọng domain chính thức. Cùng seed thì ra cùng đề.</p>
+        <div class="exam-pick" role="radiogroup" aria-label="Chọn kỳ thi">
+          <button type="button" class="exam-card" data-exam="cka" aria-pressed="true"><b>CKA</b><span>Đạt từ 66%</span><em id="bankCka"></em></button>
+          <button type="button" class="exam-card" data-exam="cks" aria-pressed="false"><b>CKS</b><span>Đạt từ 67%</span><em id="bankCks"></em></button>
+        </div>
+        <label class="seed"><span>Seed <span class="mute">(bỏ trống = đề ngẫu nhiên)</span></span>
+          <input id="seed" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label>
+        <button type="button" class="pri big" id="bExam">Bắt đầu thi</button>
+        <p class="note">Dựng đề mất 5-15 phút. Đồng hồ chỉ chạy khi mọi bài đã sẵn sàng.</p>
+      </div>
+      <div class="practice">
+        <div class="practice-head"><h2>Luyện từng bài</h2>
+          <select id="domainFilter" aria-label="Lọc theo domain"></select></div>
+        <ul class="qlist" id="qlist"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="band history" id="history" hidden aria-labelledby="h-hist">
+    <div class="wrap">
+      <h2 id="h-hist">Kết quả</h2>
+      <div class="hist-grid">
+        <div><h3>Các lần thi</h3><ol class="runs" id="runs"></ol></div>
+        <div><h3>Theo domain</h3><div class="bars" id="bars"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="exam" id="exam" hidden>
+    <nav class="side" id="side" aria-label="Danh sách bài"></nav>
+    <article class="sheet" id="sheet" aria-live="polite"></article>
+    <section class="term" aria-label="Terminal">
+      <div class="term-bar"><span>ubuntu@lab-main-cp</span><a id="termPop" target="_blank" rel="noopener">Mở cửa sổ riêng ↗</a></div>
+      <iframe id="term" title="Terminal vào lab-main-cp"></iframe>
+      <p class="term-off" id="termOff" hidden>Terminal chưa sẵn sàng. Chạy <code>lab up</code> rồi mở lại <code>lab web</code>.</p>
+    </section>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

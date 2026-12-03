@@ -10,7 +10,7 @@ check "Pod $POD is Running" eventually 60 pod_running "$NS" "$POD"
 mounts_claim() {
   local vol
   vol=$(k get pod "$POD" -n "$NS" -o jsonpath="{.spec.volumes[?(@.persistentVolumeClaim.claimName==\"$PVC\")].name}")
-  [[ -n $vol ]] && k get pod "$POD" -n "$NS" -o jsonpath="{.spec.containers[*].volumeMounts[?(@.name==\"$vol\")].mountPath}" | grep -qx -- "$MOUNT"
+  [[ -n $vol ]] && grep -qx -- "$MOUNT" <<<"$(k get pod "$POD" -n "$NS" -o jsonpath="{.spec.containers[*].volumeMounts[?(@.name==\"$vol\")].mountPath}")"
 }
 check "Pod $POD mounts $PVC at $MOUNT" mounts_claim
 finish

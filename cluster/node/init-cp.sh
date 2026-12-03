@@ -55,14 +55,14 @@ install -m 600 -o ubuntu -g ubuntu /tmp/admin.conf "/home/ubuntu/.kube/config-$C
 rm /tmp/admin.conf
 
 # --- helm (pinned binary, needed for exam tasks too) ---
-if ! helm version --short 2>/dev/null | grep -q "v$HELM_VERSION"; then
+if ! grep -q "v$HELM_VERSION" <<<"$(helm version --short 2>/dev/null)"; then
   sha_var="HELM_SHA256_$ARCH"
   fetch "https://get.helm.sh/helm-v$HELM_VERSION-linux-$ARCH.tar.gz" /tmp/helm.tgz "${!sha_var}"
   tar -C /tmp -xzf /tmp/helm.tgz && install -m 0755 "/tmp/linux-$ARCH/helm" /usr/local/bin/helm && rm -rf /tmp/helm.tgz "/tmp/linux-$ARCH"
 fi
 
 # --- etcdctl / etcdutl (pinned, for backup/restore tasks) ---
-if ! etcdctl version 2>/dev/null | grep -q "$ETCD_VERSION"; then
+if ! grep -q "$ETCD_VERSION" <<<"$(etcdctl version 2>/dev/null)"; then
   sha_var="ETCD_SHA256_$ARCH"
   fetch "https://github.com/etcd-io/etcd/releases/download/v$ETCD_VERSION/etcd-v$ETCD_VERSION-linux-$ARCH.tar.gz" /tmp/etcd.tgz "${!sha_var}"
   tar -C /tmp -xzf /tmp/etcd.tgz
