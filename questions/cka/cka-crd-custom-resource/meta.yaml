@@ -1,0 +1,8 @@
+id: cka-crd-custom-resource
+exam: cka
+domain: cluster-architecture
+weight: 4
+difficulty: 2
+context: lab-main
+requires: []
+time_estimate: 6m

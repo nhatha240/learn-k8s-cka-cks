@@ -1,0 +1,9 @@
+id: cka-broken-apiserver
+exam: cka
+domain: troubleshooting
+weight: 7
+difficulty: 3
+context: lab-upgrade
+requires: [kubeadm-node]
+time_estimate: 10m
+exclusive: lab-upgrade

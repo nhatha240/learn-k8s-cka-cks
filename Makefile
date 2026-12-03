@@ -2,7 +2,7 @@ SHELL := /bin/bash
 BIN_DIR ?= $(HOME)/.local/bin
 SH_FILES := $(shell find bin lib cluster questions templates -type f \( -name '*.sh' -o -path 'bin/*' \) 2>/dev/null)
 
-.PHONY: install uninstall doctor lint up status
+.PHONY: install uninstall doctor lint up status selftest
 install:            ## link the lab CLI into ~/.local/bin (no sudo)
 	@mkdir -p $(BIN_DIR)
 	@ln -sf $(CURDIR)/bin/lab $(BIN_DIR)/lab
@@ -19,3 +19,5 @@ up:
 	bin/lab up
 status:
 	bin/lab status
+selftest:           ## run the full question selftest (hours)
+	bin/lab selftest

@@ -1,0 +1,9 @@
+id: cka-node-notready
+exam: cka
+domain: troubleshooting
+weight: 7
+difficulty: 2
+context: lab-main
+requires: [kubeadm-node]
+time_estimate: 8m
+exclusive: worker-kubelet

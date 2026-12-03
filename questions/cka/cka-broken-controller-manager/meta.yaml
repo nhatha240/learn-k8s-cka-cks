@@ -1,0 +1,9 @@
+id: cka-broken-controller-manager
+exam: cka
+domain: troubleshooting
+weight: 6
+difficulty: 2
+context: lab-main
+requires: [kubeadm-node]
+time_estimate: 8m
+exclusive: control-plane-main

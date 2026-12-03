@@ -6,3 +6,4 @@ difficulty: 2
 context: lab-main
 requires: []
 time_estimate: 7m
+exclusive: worker-scheduling

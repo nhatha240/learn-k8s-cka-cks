@@ -1,0 +1,9 @@
+id: cka-storageclass-default
+exam: cka
+domain: storage
+weight: 5
+difficulty: 2
+context: lab-main
+requires: []
+exclusive: default-storageclass
+time_estimate: 7m

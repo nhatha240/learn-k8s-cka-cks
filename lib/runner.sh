@@ -97,3 +97,8 @@ variant_seeds() {   # variant_seeds <id> <min>
     done
     echo $out'
 }
+
+# Clusters a set of questions needs (from meta.yaml context).
+q_contexts() { local id; for id in "$@"; do q_meta "$id" context; done | sort -u; }
+
+# Answer files: tasks that ask "write X to a file" use /opt/answers/<id>/ on lab-main-cp (the exam terminal).

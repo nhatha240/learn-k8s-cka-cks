@@ -1,0 +1,8 @@
+id: cka-kustomize-overlay
+exam: cka
+domain: cluster-architecture
+weight: 5
+difficulty: 2
+context: lab-main
+requires: []
+time_estimate: 8m

@@ -1,0 +1,9 @@
+id: cka-coredns-custom
+exam: cka
+domain: services-networking
+weight: 5
+difficulty: 2
+context: lab-main
+requires: []
+exclusive: coredns
+time_estimate: 7m

@@ -46,6 +46,6 @@ session_cleanup() {
   session_active || return 0
   while read -r n id seed; do
     printf '  cleanup %-34s' "$id"
-    if q_exec "$id" cleanup "$seed" "$SESSION_DIR/logs/$n.cleanup.log"; then echo " ok"; else echo " FAILED"; fi
+    if q_cleanup "$id" "$seed" "$SESSION_DIR/logs/$n.cleanup.log"; then echo " ok"; else echo " FAILED"; fi
   done <"$SESSION_DIR/tasks"
 }

@@ -107,7 +107,15 @@ Pass marks: CKA 66%, CKS 67%. An exam has 16-17 questions and lasts 2h.
 - [x] 0. Host check, plan approved, multipass + yq installed
 - [~] 1. Clusters up + clean snapshots. lab-main done (v1.37.3, Cilium, snapshot `clean`). lab-upgrade NOT built/tested yet
 - [x] 2. 10 CKA questions passing selftest (2026-12-03; every FAULT/MODE variant covered)
-- [ ] 3. Full CKA bank
+- [~] 3. Full CKA bank: 40 questions written (2026-12-03), counts match 30/25/20/15/10 exactly. All 40 render cleanly
+  for seeds 1-3 and are shellcheck-clean. **Only the first 10 have passed selftest.** The 30 written on 2026-12-03
+  (incl. all lab-upgrade ones) were NOT run yet: the user moves to another machine for that. Next step there:
+  `lab up` (builds lab-upgrade too), then `make selftest`. Fix every FAIL before calling stage 3 done.
+  Riskiest (most likely to need fixes): cka-kubeadm-upgrade, cka-etcd-restore, cka-cni-broken (calico-image
+  OnDelete trick), cka-broken-apiserver, cka-coredns-custom (busybox nslookup parsing / rewrite answer names),
+  cka-helm-release (Helm 4 JSON field names), cka-ingress-tls (Cilium SNI on the ClusterIP),
+  cka-node-maintenance (preferred affinity placement).
+  `exclusive:` groups in meta.yaml must be honoured by the exam picker (stage 5).
 - [ ] 4. CKS bank
 - [ ] 5. Exam mode + grading + stats
 - [ ] 6. Web UI (Vietnamese labels, timer, task list, ttyd into CP VM). Primary interface for shared users

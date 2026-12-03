@@ -273,6 +273,24 @@ cmd_restore() {
 }
 
 # ---------------------------------------------------------------- questions
+# Start every cluster the questions need (lab-upgrade is on-demand on small hosts).
+ensure_clusters() {
+  local c n
+  for c in $(q_contexts "$@"); do
+    if [[ $(vm_state "$(cluster_cp "$c")") != Running ]]; then log "starting $c (needed by these tasks)"; cmd_up "$c"; fi
+    for n in $(cluster_nodes "$c"); do [[ $(vm_state "$n") == Running ]] || multipass start "$n" >/dev/null; done
+  done
+}
+
+# Cleanup = the question's cleanup.sh, plus a snapshot restore for tasks that cannot be undone
+# (kubeadm upgrade, etcd restore): meta.yaml "restore: <cluster>".
+q_cleanup() {   # q_cleanup <id> <seed> <log>
+  local id=$1 seed=$2 log=$3 rc=0 r
+  q_exec "$id" cleanup "$seed" "$log" || rc=$?
+  r=$(q_meta "$id" restore)
+  if [[ -n $r ]]; then echo "### restore snapshot of $r" >>"$log"; cmd_restore "$r" >>"$log" 2>&1 || rc=1; fi
+  return $rc
+}
 cmd_list() {
   local id
   printf '%-34s %-5s %-22s %3s %s\n' ID EXAM DOMAIN PTS DIFF
@@ -288,6 +306,7 @@ cmd_practice() {
   seed=${seed:-$(( (RANDOM << 15 | RANDOM) % 100000 ))}
   q_dir "$id" >/dev/null
   if session_active; then log "cleaning up the previous session"; session_cleanup; fi
+  ensure_clusters "$id"
   bundle_push
   session_new practice
   session_add "$id" "$seed"
@@ -368,6 +387,8 @@ cmd_selftest() {
   done
   ids=${ids:-$(q_all | tr '\n' ' ')}
   session_active && die "a session is active - run 'lab end' first"
+  # shellcheck disable=SC2086
+  ensure_clusters $ids
   bundle_push
   dir="$LAB_HOME/selftest/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$dir"
   results="$dir/results.tsv"; : >"$results"
@@ -380,13 +401,13 @@ cmd_selftest() {
         printf '%sINFRA%s API server not healthy, skipped\n' "$C_Y" "$C_0"
         printf '%s\t%s\tINFRA\tapi-unhealthy\n' "$id" "$seed" >>"$results"; fails=$((fails+1)); continue
       fi
-      q_exec "$id" cleanup "$seed" "$log" || true
+      [[ -z $(q_meta "$id" restore) ]] && { q_exec "$id" cleanup "$seed" "$log" || true; }
       echo "### setup" >>"$log";    q_exec "$id" setup "$seed" "$log" || stepfail="setup-error"
       if [[ -z $stepfail ]]; then echo "### check (must fail)" >>"$log"; if q_exec "$id" check "$seed" "$log"; then stepfail="check-passed-before-solution"; fi; fi
       if [[ -z $stepfail ]]; then echo "### solution" >>"$log"; q_exec "$id" solution "$seed" "$log" || stepfail="solution-error"; fi
       if [[ -z $stepfail ]]; then echo "### check (must pass)" >>"$log"; q_exec "$id" check "$seed" "$log" || stepfail="check-failed-after-solution"; fi
       echo "### cleanup" >>"$log"
-      q_exec "$id" cleanup "$seed" "$log" || stepfail="${stepfail:-cleanup-error}"
+      q_cleanup "$id" "$seed" "$log" || stepfail="${stepfail:-cleanup-error}"
       left=$(with_timeout 30 mp_exec "$RUNNER_VM" kubectl get ns -l "lab-question=$id" -o name 2>/dev/null | tr '\n' ' ')
       # infra trouble during the run is reported as INFRA, not as a broken question
       if [[ -n $stepfail ]] && ! api_healthy lab-main 5; then stepfail="infra:$stepfail"; fi

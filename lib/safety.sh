@@ -45,3 +45,6 @@ lab_ns() {
     k label ns "$ns" lab-question="$LAB_QID" --overwrite >/dev/null
   done
 }
+
+# Answer directory for "write the result to a file" tasks (on lab-main-cp, the exam terminal).
+answer_dir() { local d="/opt/answers/$LAB_QID"; sudo mkdir -p "$d" && sudo chown ubuntu:ubuntu "$d" && echo "$d"; }

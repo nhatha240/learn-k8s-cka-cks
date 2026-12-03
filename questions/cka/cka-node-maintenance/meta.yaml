@@ -1,0 +1,9 @@
+id: cka-node-maintenance
+exam: cka
+domain: cluster-architecture
+weight: 4
+difficulty: 1
+context: lab-main
+requires: []
+time_estimate: 6m
+exclusive: worker-scheduling

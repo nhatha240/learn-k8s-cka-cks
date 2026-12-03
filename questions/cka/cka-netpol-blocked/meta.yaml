@@ -1,0 +1,8 @@
+id: cka-netpol-blocked
+exam: cka
+domain: troubleshooting
+weight: 5
+difficulty: 2
+context: lab-main
+requires: []
+time_estimate: 7m

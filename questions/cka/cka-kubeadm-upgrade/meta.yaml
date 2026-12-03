@@ -1,0 +1,10 @@
+id: cka-kubeadm-upgrade
+exam: cka
+domain: cluster-architecture
+weight: 8
+difficulty: 3
+context: lab-upgrade
+requires: [kubeadm-node, internet]
+restore: lab-upgrade
+time_estimate: 15m
+exclusive: lab-upgrade

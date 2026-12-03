@@ -1,0 +1,8 @@
+id: cka-helm-release
+exam: cka
+domain: cluster-architecture
+weight: 5
+difficulty: 2
+context: lab-main
+requires: []
+time_estimate: 7m

@@ -7,6 +7,6 @@ if [[ -d $BACKUP ]]; then
   k -n kube-system scale deploy coredns --replicas="$(cat "$BACKUP/replicas")" >/dev/null
   k -n kube-system rollout restart deploy coredns >/dev/null
   k -n kube-system rollout status deploy coredns --timeout=120s >/dev/null
-  rm -rf "$BACKUP"
+  rm -rf "${BACKUP:?}"
 fi
 k delete ns "$NS" --ignore-not-found --wait=true >/dev/null

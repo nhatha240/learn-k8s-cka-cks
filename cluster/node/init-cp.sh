@@ -61,6 +61,15 @@ if ! helm version --short 2>/dev/null | grep -q "v$HELM_VERSION"; then
   tar -C /tmp -xzf /tmp/helm.tgz && install -m 0755 "/tmp/linux-$ARCH/helm" /usr/local/bin/helm && rm -rf /tmp/helm.tgz "/tmp/linux-$ARCH"
 fi
 
+# --- etcdctl / etcdutl (pinned, for backup/restore tasks) ---
+if ! etcdctl version 2>/dev/null | grep -q "$ETCD_VERSION"; then
+  sha_var="ETCD_SHA256_$ARCH"
+  fetch "https://github.com/etcd-io/etcd/releases/download/v$ETCD_VERSION/etcd-v$ETCD_VERSION-linux-$ARCH.tar.gz" /tmp/etcd.tgz "${!sha_var}"
+  tar -C /tmp -xzf /tmp/etcd.tgz
+  install -m 0755 "/tmp/etcd-v$ETCD_VERSION-linux-$ARCH/etcdctl" "/tmp/etcd-v$ETCD_VERSION-linux-$ARCH/etcdutl" /usr/local/bin/
+  rm -rf /tmp/etcd.tgz "/tmp/etcd-v$ETCD_VERSION-linux-$ARCH"
+fi
+
 # --- CNI ---
 if [[ $CNI == cilium ]]; then
   fetch "https://github.com/kubernetes-sigs/gateway-api/releases/download/v$GATEWAY_API_VERSION/standard-install.yaml" \
