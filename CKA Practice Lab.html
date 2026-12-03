@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKA Practice Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE: focused exam room, calm and exact, no decoration that costs time
+   IDEA: the exam terminal's task sheet, with a clock you can't ignore
+   PICTURE: a big countdown in a full-width blue band, then the task board
+   COLOUR and TYPE: cluster blue field, white paper, coral for time pressure; IBM Plex Sans + Plex Mono
+   LAYOUT: band with clock and score; sidebar of 18 tasks; task sheet; grading and scripts below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10131a);--ink:light-dark(#141821,#e7eaf0);--mute:light-dark(#5b6372,#9aa3b2);--line:light-dark(#e2e6ee,#262c38);--card:light-dark(#f5f7fb,#171b24);--blue:#326ce5;--blue2:light-dark(#2556c4,#5b8cf0);--coral:#ff5d47;--ok:light-dark(#127a4a,#4fd18b);--code:light-dark(#0f1420,#0a0d13)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0;text-wrap:balance}
+code,pre{font-family:"IBM Plex Mono",ui-monospace,monospace}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+button{font:inherit;cursor:pointer;min-height:44px;border-radius:10px;padding:0 16px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--blue);color:#fff}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:end}
+.top h1{font-size:clamp(32px,4.4vw,48px);font-weight:700}
+.top p{margin:10px 0 0;max-width:60ch;color:#dfe7fb}
+.clock{font:500 clamp(56px,9vw,104px)/1 "IBM Plex Mono",monospace;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.clock.late{color:#ffd2cb}.clock.over{color:var(--coral);background:#fff;border-radius:12px;padding:4px 12px;display:inline-block}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ctl button{background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
+.ctl button.main{background:#fff;color:var(--blue);border-color:#fff;font-weight:600}
+.stats{display:flex;flex-wrap:wrap;gap:22px;margin-top:18px;color:#dfe7fb;font-size:15px}
+.stats b{display:block;color:#fff;font-size:24px;font-weight:600}
+.warn{margin-top:20px;background:rgba(0,0,0,.18);border-radius:10px;padding:10px 14px;font-size:14.5px;color:#fff}
+@media(max-width:760px){.top .wrap{grid-template-columns:1fr}}
+</style>
+<header class="band top">
+  <div class="wrap">
+    <div>
+      <h1>Phòng luyện CKA: 18 bài, 2 tiếng</h1>
+      <p>Đề tự soạn theo khung CKA hiện tại. Mỗi bài có lệnh tạo tình huống, lệnh kiểm tra và lời giải. Bạn làm trên cụm của mình rồi dán kết quả chấm vào cuối trang để tính điểm. Đạt từ 66 điểm.</p>
+      <div class="warn">Chỉ chạy trên cụm luyện tập dùng một lần (kind, minikube, VM lab). <strong>Không chạy trên cụm thật</strong>, vì các lệnh setup sẽ gắn nhãn node, đổi StorageClass mặc định và cài CRD.</div>
+    </div>
+    <div>
+      <div class="clock" id="clock" aria-live="off">2:00:00</div>
+      <div class="ctl">
+        <button class="main" id="bStart">Bắt đầu</button>
+        <button id="bReset">Đặt lại</button>
+      </div>
+      <div class="stats">
+        <span><b id="sDone">0/18</b>đã làm</span>
+        <span><b id="sScore">–</b>điểm đã chấm</span>
+        <span><b id="sFlag">0</b>gắn cờ</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<style>
+.board{display:grid;grid-template-columns:260px minmax(0,1fr);gap:28px}
+.side{position:sticky;top:12px;align-self:start;display:flex;flex-direction:column;gap:4px;max-height:calc(100vh - 24px);overflow:auto}
+.qb{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;border:0;border-radius:8px;padding:6px 10px;background:transparent}
+.qb .n{font:500 14px "IBM Plex Mono",monospace;color:var(--mute)}
+.qb .t{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qb .p{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.qb[aria-current=true]{background:var(--card);box-shadow:inset 3px 0 0 var(--blue)}
+.qb.done .n{color:var(--ok)}.qb.done .n::after{content:" ✓"}
+.qb.flag .t::after{content:" ⚑";color:var(--coral)}
+.qb.pass .p{color:var(--ok);font-weight:600}.qb.fail .p{color:var(--coral);font-weight:600}
+@media(max-width:900px){.board{grid-template-columns:1fr}.side{position:static;flex-direction:row;overflow-x:auto;max-height:none;padding-bottom:6px}.qb{grid-template-columns:auto;flex:none;text-align:center;padding:6px 12px}.qb .t,.qb .p{display:none}.qb .n{font-size:15px}}
+.sheet h2{font-size:clamp(26px,3vw,34px)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px;font-size:14px}
+.tag{border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--mute)}
+.tag.hot{border-color:var(--coral);color:var(--coral)}
+.task{background:var(--card);border-radius:12px;padding:18px 20px;font-size:16.5px}
+.task p{margin:0 0 10px}.task p:last-child{margin:0}.task ul{margin:0 0 10px;padding-left:20px}
+.task code{background:light-dark(#e6ebf5,#232a38);padding:1px 6px;border-radius:5px;font-size:.92em}
+.note{font-size:14.5px;color:var(--mute);margin:10px 0 0}
+.blk{margin-top:22px}
+.blk h3{font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.blk h3 span{font-weight:400;color:var(--mute);font-size:14.5px}
+pre{background:var(--code);color:#d8e1f2;border-radius:10px;padding:14px 16px;margin:8px 0 0;font-size:13.5px;line-height:1.55;white-space:pre;max-height:420px}
+.copy{min-height:36px;padding:0 12px;font-size:14px}
+.sol{border:1px dashed var(--line);border-radius:12px;padding:16px;margin-top:22px}
+.sol .gate p{margin:0 0 10px;color:var(--mute);font-size:15px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.acts .pri{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}
+.acts .sp{flex:1}
+</style>
+<main class="band">
+  <div class="wrap board">
+    <nav class="side" id="side" aria-label="Danh sách bài"></nav>
+    <article class="sheet" id="sheet"></article>
+  </div>
+</main>
+
+<style>
+.grade{background:var(--card)}
+.grade .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+.grade h2{font-size:clamp(26px,3vw,34px)}
+.grade p{color:var(--mute);margin:10px 0 0}
+textarea{width:100%;min-height:200px;font:14px/1.5 "IBM Plex Mono",monospace;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:12px;margin-top:14px}
+.res{margin-top:14px;font-size:18px}
+.res b{font-size:40px;display:block;line-height:1.1}
+.res.ok b{color:var(--ok)}.res.no b{color:var(--coral)}
+.steps{margin:14px 0 0;padding-left:20px}.steps li{margin-bottom:6px}
+@media(max-width:860px){.grade .wrap{grid-template-columns:1fr}}
+</style>
+<section class="band grade">
+  <div class="wrap">
+    <div>
+      <h2>Chuẩn bị cụm và chấm điểm</h2>
+      <ol class="steps">
+        <li>Tạo cụm luyện tập: <code>kind create cluster --name cka-lab</code>. Câu 7 (etcd) cần cụm kubeadm; trên kind bạn bỏ qua câu này.</li>
+        <li>Chạy <strong>Setup tất cả</strong> một lần, rồi bấm Bắt đầu.</li>
+        <li>Hết giờ thì chạy <strong>Chấm tất cả</strong> và dán kết quả vào ô bên phải.</li>
+        <li>Xong thì chạy <strong>Dọn dẹp</strong>, hoặc xoá luôn cụm kind.</li>
+      </ol>
+      <div class="blk"><h3>Setup tất cả <button class="copy" data-copy="all-setup">Copy</button></h3><pre id="all-setup"></pre></div>
+      <div class="blk"><h3>Chấm tất cả <button class="copy" data-copy="all-check">Copy</button></h3><pre id="all-check"></pre></div>
+      <div class="blk"><h3>Dọn dẹp <button class="copy" data-copy="all-clean">Copy</button></h3><pre id="all-clean"></pre></div>
+    </div>
+    <div>
+      <h2>Dán kết quả chấm</h2>
+      <p>Dán toàn bộ output của script chấm (các dòng dạng <code>Q05 PASS</code>). Điểm được tính theo trọng số của từng bài. Script chỉ kiểm tra kết quả cuối cùng, giống cách chấm của đề thật.</p>
+      <textarea id="paste" placeholder="Q01 PASS&#10;Q02 FAIL&#10;..."></textarea>
+      <div class="res" id="res"></div>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+const Q=[
+{d:"Workloads",p:5,t:"Deployment và Service",task:`<p>In namespace <code>q01</code> create a Deployment named <code>web</code> using image <code>nginx:1.27-alpine</code> with <b>3 replicas</b>.</p><p>Pods must carry the label <code>tier=frontend</code> (in addition to the default <code>app=web</code>).</p><p>Expose the Deployment with a ClusterIP Service named <code>web-svc</code> on port <code>80</code>, targeting container port <code>80</code>.</p>`,
+setup:`kubectl create ns q01`,
+check:`r=$(kubectl -n q01 get deploy web -o jsonpath='{.status.readyReplicas}')
+t=$(kubectl -n q01 get deploy web -o jsonpath='{.spec.template.metadata.labels.tier}')
+p=$(kubectl -n q01 get svc web-svc -o jsonpath='{.spec.ports[0].port}')
+e=$(kubectl -n q01 get endpointslices -l kubernetes.io/service-name=web-svc -o jsonpath='{.items[*].endpoints[*].addresses[*]}' | wc -w)
+[ "$r" = 3 ] && [ "$t" = frontend ] && [ "$p" = 80 ] && [ "$e" -eq 3 ]`,
+sol:`kubectl -n q01 create deployment web --image=nginx:1.27-alpine --replicas=3
+kubectl -n q01 patch deploy web -p '{"spec":{"template":{"metadata":{"labels":{"tier":"frontend"}}}}}'
+kubectl -n q01 expose deployment web --name=web-svc --port=80 --target-port=80`},
+
+{d:"Scheduling",p:4,t:"Node affinity",task:`<p>One node in the cluster has the label <code>disk=ssd</code>.</p><p>In namespace <code>q02</code> create a Pod <code>fast-pod</code> (image <code>nginx:1.27-alpine</code>) that can <b>only</b> be scheduled on nodes with <code>disk=ssd</code>.</p><p>Use <code>requiredDuringSchedulingIgnoredDuringExecution</code> node affinity, not <code>nodeSelector</code>.</p>`,
+setup:`kubectl create ns q02
+NODE=$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')
+kubectl label node "$NODE" disk=ssd --overwrite`,
+check:`k=$(kubectl -n q02 get pod fast-pod -o jsonpath='{.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].key}')
+s=$(kubectl -n q02 get pod fast-pod -o jsonpath='{.status.phase}')
+[ "$k" = disk ] && [ "$s" = Running ]`,
+sol:`cat <<'EOF' | kubectl apply -f -
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fast-pod
+  namespace: q02
+spec:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: disk
+            operator: In
+            values: ["ssd"]
+  containers:
+  - name: nginx
+    image: nginx:1.27-alpine
+EOF`},
+
+{d:"Storage",p:7,t:"PV, PVC và Pod",task:`<p>Create a PersistentVolume <code>pv-log</code>: capacity <code>1Gi</code>, access mode <code>ReadWriteOnce</code>, storageClassName <code>manual</code>, hostPath <code>/tmp/pv-log</code>.</p><p>In namespace <code>q03</code> create a PVC <code>pvc-log</code> requesting <code>500Mi</code> from storageClassName <code>manual</code>. It must bind to <code>pv-log</code>.</p><p>Create a Pod <code>logger</code> (image <code>busybox:1.36</code>) running <code>sh -c "while true; do date &gt;&gt; /data/out.log; sleep 5; done"</code> that mounts the PVC at <code>/data</code>.</p>`,
+setup:`kubectl create ns q03`,
+check:`b=$(kubectl -n q03 get pvc pvc-log -o jsonpath='{.status.phase}')
+v=$(kubectl -n q03 get pvc pvc-log -o jsonpath='{.spec.volumeName}')
+s=$(kubectl -n q03 get pod logger -o jsonpath='{.status.phase}')
+[ "$b" = Bound ] && [ "$v" = pv-log ] && [ "$s" = Running ]`,
+sol:`cat <<'EOF' | kubectl apply -f -
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-log
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: manual
+  hostPath:
+    path: /tmp/pv-log
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-log
+  namespace: q03
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: manual
+  resources:
+    requests:
+      storage: 500Mi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: logger
+  namespace: q03
+spec:
+  containers:
+  - name: logger
+    image: busybox:1.36
+    command: ["sh","-c","while true; do date >> /data/out.log; sleep 5; done"]
+    volumeMounts:
+    - name: data
+      mountPath: /data
+  volumes:
+  - name: data
+    persistentVolumeClaim:
+      claimName: pvc-log
+EOF`},
+
+{d:"Troubleshooting",p:5,t:"Service không có endpoint",task:`<p>In namespace <code>q04</code> the Service <code>api-svc</code> should send traffic on port <code>8080</code> to the pods of Deployment <code>api</code> (container port <code>80</code>), but it has no endpoints.</p><p>Find the cause and fix the <b>Service</b>. Do not modify the Deployment.</p>`,
+setup:`kubectl create ns q04
+kubectl -n q04 create deployment api --image=nginx:1.27-alpine --replicas=2
+kubectl -n q04 create service clusterip api-svc --tcp=8080:80`,
+check:`e=$(kubectl -n q04 get endpointslices -l kubernetes.io/service-name=api-svc -o jsonpath='{.items[*].endpoints[*].addresses[*]}' | wc -w)
+p=$(kubectl -n q04 get svc api-svc -o jsonpath='{.spec.ports[0].port}')
+[ "$e" -eq 2 ] && [ "$p" = 8080 ]`,
+sol:`# Selector của Service là app=api-svc, còn pod mang nhãn app=api
+kubectl -n q04 get svc api-svc -o jsonpath='{.spec.selector}'; echo
+kubectl -n q04 get pods --show-labels
+kubectl -n q04 patch svc api-svc -p '{"spec":{"selector":{"app":"api"}}}'
+kubectl -n q04 get endpointslices`},
+
+{d:"Networking",p:8,t:"NetworkPolicy",task:`<p>Namespace <code>q05</code> has pods <code>frontend</code>, <code>backend</code> and <code>db</code>, labelled <code>app=&lt;name&gt;</code>.</p><p>Create a NetworkPolicy <code>db-allow-backend</code> so that pods with <code>app=db</code> accept ingress <b>only</b> from pods with <code>app=backend</code> in the same namespace, on TCP port <code>80</code>. All other ingress to <code>db</code> must be denied.</p><p>Other pods must not be affected.</p>`,
+note:"Phần kiểm tra hành vi (wget) chỉ đúng khi CNI của cụm thực thi NetworkPolicy. Script chấm kiểm tra spec.",
+setup:`kubectl create ns q05
+for a in frontend backend db; do kubectl -n q05 run $a --image=nginx:1.27-alpine --labels=app=$a; done
+kubectl -n q05 expose pod db --port=80`,
+check:`n=q05; o=netpol/db-allow-backend
+a=$(kubectl -n $n get $o -o jsonpath='{.spec.podSelector.matchLabels.app}')
+f=$(kubectl -n $n get $o -o jsonpath='{.spec.ingress[0].from[0].podSelector.matchLabels.app}')
+p=$(kubectl -n $n get $o -o jsonpath='{.spec.ingress[0].ports[0].port}')
+c=$(kubectl -n $n get $o -o jsonpath='{.spec.ingress[*].from[*].podSelector.matchLabels.app}' | wc -w)
+[ "$a" = db ] && [ "$f" = backend ] && [ "$p" = 80 ] && [ "$c" -eq 1 ]
+# kiểm tra hành vi (tuỳ CNI):
+# kubectl -n q05 exec backend  -- wget -qO- -T2 db   -> thành công
+# kubectl -n q05 exec frontend -- wget -qO- -T2 db   -> timeout`,
+sol:`cat <<'EOF' | kubectl apply -f -
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-allow-backend
+  namespace: q05
+spec:
+  podSelector:
+    matchLabels:
+      app: db
+  policyTypes: ["Ingress"]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: backend
+    ports:
+    - protocol: TCP
+      port: 80
+EOF`},
+
+{d:"Cluster",p:6,t:"RBAC cho ServiceAccount",task:`<p>In namespace <code>q06</code> create a ServiceAccount <code>deployer</code>.</p><p>Create a Role <code>deploy-manager</code> that allows <code>get, list, create, update, delete</code> on <code>deployments</code> (API group <code>apps</code>) in <code>q06</code> only.</p><p>Bind it to the ServiceAccount with a RoleBinding <code>deployer-binding</code>.</p>`,
+setup:`kubectl create ns q06`,
+check:`u=system:serviceaccount:q06:deployer
+a=$(kubectl auth can-i create deployments.apps -n q06 --as=$u)
+b=$(kubectl auth can-i delete secrets -n q06 --as=$u)
+c=$(kubectl auth can-i create deployments.apps -n default --as=$u)
+[ "$a" = yes ] && [ "$b" = no ] && [ "$c" = no ]`,
+sol:`kubectl -n q06 create serviceaccount deployer
+kubectl -n q06 create role deploy-manager --verb=get,list,create,update,delete --resource=deployments.apps
+kubectl -n q06 create rolebinding deployer-binding --role=deploy-manager --serviceaccount=q06:deployer
+kubectl auth can-i create deployments -n q06 --as=system:serviceaccount:q06:deployer`},
+
+{d:"Cluster",p:8,t:"Backup etcd",hot:"Cần cụm kubeadm",task:`<p>On the control plane node, take a snapshot of etcd and save it to <code>/opt/cka-lab/etcd-snapshot.db</code>.</p><p>Use the certificates in <code>/etc/kubernetes/pki/etcd/</code>. The etcd endpoint is <code>https://127.0.0.1:2379</code>.</p>`,
+note:"Trên kind, etcd chạy trong container node. Nếu không có cụm kubeadm thì bỏ qua bài này.",
+setup:`sudo mkdir -p /opt/cka-lab`,
+check:`sudo test -s /opt/cka-lab/etcd-snapshot.db`,
+sol:`# Lấy đường dẫn cert từ manifest của etcd
+sudo grep -E 'cert-file|key-file|trusted-ca-file|listen-client' /etc/kubernetes/manifests/etcd.yaml
+sudo ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \\
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \\
+  --cert=/etc/kubernetes/pki/etcd/server.crt \\
+  --key=/etc/kubernetes/pki/etcd/server.key \\
+  snapshot save /opt/cka-lab/etcd-snapshot.db
+sudo etcdutl snapshot status /opt/cka-lab/etcd-snapshot.db -w table`},
+
+{d:"Workloads",p:5,t:"HorizontalPodAutoscaler",task:`<p>Deployment <code>cpu-app</code> in namespace <code>q08</code> requests <code>100m</code> CPU.</p><p>Create an HPA named <code>cpu-app</code> (autoscaling/v2) that keeps between <b>2 and 6</b> replicas, targeting <b>60%</b> average CPU utilization.</p>`,
+setup:`kubectl create ns q08
+kubectl -n q08 create deployment cpu-app --image=nginx:1.27-alpine
+kubectl -n q08 set resources deploy cpu-app --requests=cpu=100m`,
+check:`h="kubectl -n q08 get hpa cpu-app -o jsonpath"
+[ "$($h='{.spec.minReplicas}')" = 2 ] && [ "$($h='{.spec.maxReplicas}')" = 6 ] && [ "$($h='{.spec.metrics[0].resource.target.averageUtilization}')" = 60 ]`,
+sol:`kubectl -n q08 autoscale deployment cpu-app --min=2 --max=6 --cpu-percent=60
+# kubectl bản mới có thể dùng: --cpu=60%
+kubectl -n q08 get hpa cpu-app`},
+
+{d:"Workloads",p:5,t:"ConfigMap và Secret",task:`<p>In namespace <code>q09</code>:</p><ul><li>ConfigMap <code>app-config</code> with <code>LOG_LEVEL=debug</code> and <code>APP_MODE=prod</code></li><li>Secret <code>db-cred</code> with <code>DB_PASSWORD=S3cr3tPass</code></li><li>Pod <code>cfg-pod</code> (image <code>busybox:1.36</code>, command <code>sleep 3600</code>) that loads <b>all</b> keys of both as environment variables.</li></ul>`,
+setup:`kubectl create ns q09`,
+check:`c=$(kubectl -n q09 exec cfg-pod -- env | grep -cE '^(LOG_LEVEL=debug|APP_MODE=prod|DB_PASSWORD=S3cr3tPass)$')
+[ "$c" -eq 3 ]`,
+sol:`kubectl -n q09 create configmap app-config --from-literal=LOG_LEVEL=debug --from-literal=APP_MODE=prod
+kubectl -n q09 create secret generic db-cred --from-literal=DB_PASSWORD=S3cr3tPass
+cat <<'EOF' | kubectl apply -f -
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cfg-pod
+  namespace: q09
+spec:
+  containers:
+  - name: app
+    image: busybox:1.36
+    command: ["sleep","3600"]
+    envFrom:
+    - configMapRef:
+        name: app-config
+    - secretRef:
+        name: db-cred
+EOF`},
+
+{d:"Workloads",p:7,t:"Sidecar container",task:`<p>Deployment <code>logger-app</code> in namespace <code>q10</code> writes logs to <code>/var/log/app/app.log</code> on an emptyDir volume named <code>logs</code>.</p><p>Add a sidecar named <code>log-tail</code> (image <code>busybox:1.36</code>) that runs <code>tail -F /var/log/app/app.log</code> and mounts the same volume at <code>/var/log/app</code>.</p><p>Implement it as a <b>native sidecar</b> (an init container with <code>restartPolicy: Always</code>). Do not change the existing container.</p>`,
+setup:`kubectl create ns q10
+cat <<'EOF' | kubectl apply -f -
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: logger-app
+  namespace: q10
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: logger-app}
+  template:
+    metadata:
+      labels: {app: logger-app}
+    spec:
+      containers:
+      - name: app
+        image: busybox:1.36
+        command: ["sh","-c","i=0; while true; do echo \\"line $i $(date)\\" >> /var/log/app/app.log; i=$((i+1)); sleep 2; done"]
+        volumeMounts:
+        - {name: logs, mountPath: /var/log/app}
+      volumes:
+      - name: logs
+        emptyDir: {}
+EOF`,
+check:`r=$(kubectl -n q10 get deploy logger-app -o jsonpath='{.spec.template.spec.initContainers[?(@.name=="log-tail")].restartPolicy}')
+ready=$(kubectl -n q10 get deploy logger-app -o jsonpath='{.status.readyReplicas}')
+l=$(kubectl -n q10 logs deploy/logger-app -c log-tail --tail=1 2>/dev/null)
+[ "$r" = Always ] && [ "$ready" = 1 ] && echo "$l" | grep -q line`,
+sol:`kubectl -n q10 patch deploy logger-app --type=json -p='[
+ {"op":"add","path":"/spec/template/spec/initContainers","value":[
+  {"name":"log-tail","image":"busybox:1.36","restartPolicy":"Always",
+   "command":["sh","-c","tail -F /var/log/app/app.log"],
+   "volumeMounts":[{"name":"logs","mountPath":"/var/log/app"}]}]}]'
+# hoặc: kubectl -n q10 edit deploy logger-app  và thêm khối initContainers
+kubectl -n q10 logs deploy/logger-app -c log-tail --tail=3`},
+
+{d:"Troubleshooting",p:5,t:"Pod không Ready",task:`<p>Deployment <code>shop</code> in namespace <code>q11</code> has 0 of 2 pods ready.</p><p>Find the cause and fix it so that both replicas become Ready. Keep a readiness probe on path <code>/</code>.</p>`,
+setup:`kubectl create ns q11
+cat <<'EOF' | kubectl apply -f -
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+  namespace: q11
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: shop}
+  template:
+    metadata:
+      labels: {app: shop}
+    spec:
+      containers:
+      - name: web
+        image: nginx:1.27-alpine
+        ports: [{containerPort: 80}]
+        readinessProbe:
+          httpGet: {path: /, port: 8080}
+          periodSeconds: 3
+EOF`,
+check:`r=$(kubectl -n q11 get deploy shop -o jsonpath='{.status.readyReplicas}')
+p=$(kubectl -n q11 get deploy shop -o jsonpath='{.spec.template.spec.containers[0].readinessProbe.httpGet.path}')
+[ "$r" = 2 ] && [ "$p" = / ]`,
+sol:`kubectl -n q11 describe pod -l app=shop | grep -A3 -i readiness
+# Probe gọi cổng 8080 nhưng nginx nghe ở cổng 80
+kubectl -n q11 patch deploy shop --type=json -p='[{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/port","value":80}]'
+kubectl -n q11 rollout status deploy shop`},
+
+{d:"Cluster",p:5,t:"Cài chart bằng Helm",hot:"Cần Internet",task:`<p>Add the Helm repository <code>podinfo</code> at <code>https://stefanprodan.github.io/podinfo</code>.</p><p>Install chart <code>podinfo/podinfo</code> <b>version 6.7.1</b> as release <code>podinfo</code> in namespace <code>q12</code> (create it if needed), with <code>replicaCount=2</code>.</p>`,
+setup:`# không cần setup, chỉ cần có lệnh helm
+helm version --short`,
+check:`helm -n q12 list -o json | grep -q '"chart":"podinfo-6.7.1"' && [ "$(kubectl -n q12 get deploy podinfo -o jsonpath='{.spec.replicas}')" = 2 ]`,
+sol:`helm repo add podinfo https://stefanprodan.github.io/podinfo
+helm repo update
+helm search repo podinfo/podinfo --versions | head
+helm install podinfo podinfo/podinfo --version 6.7.1 -n q12 --create-namespace --set replicaCount=2`},
+
+{d:"Cluster",p:5,t:"Kustomize overlay",task:`<p>A base exists at <code>~/cka-lab/q13/base</code> (a Deployment <code>web</code>).</p><p>Create an overlay at <code>~/cka-lab/q13/prod/kustomization.yaml</code> that uses <code>../base</code> and:</p><ul><li>sets namespace <code>q13</code></li><li>adds name prefix <code>prod-</code></li><li>adds label <code>env=prod</code> to resources and selectors</li><li>sets replicas of <code>web</code> to <code>3</code></li></ul><p>Apply it with <code>kubectl apply -k</code>.</p>`,
+setup:`kubectl create ns q13
+mkdir -p ~/cka-lab/q13/base
+cat > ~/cka-lab/q13/base/deploy.yaml <<'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: web}
+  template:
+    metadata:
+      labels: {app: web}
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:1.27-alpine
+EOF
+printf 'resources:\\n- deploy.yaml\\n' > ~/cka-lab/q13/base/kustomization.yaml`,
+check:`d="kubectl -n q13 get deploy prod-web -o jsonpath"
+[ "$($d='{.metadata.labels.env}')" = prod ] && [ "$($d='{.spec.selector.matchLabels.env}')" = prod ] && [ "$($d='{.status.readyReplicas}')" = 3 ]`,
+sol:`mkdir -p ~/cka-lab/q13/prod
+cat > ~/cka-lab/q13/prod/kustomization.yaml <<'EOF'
+resources:
+- ../base
+namespace: q13
+namePrefix: prod-
+labels:
+- pairs:
+    env: prod
+  includeSelectors: true
+replicas:
+- name: web
+  count: 3
+EOF
+kubectl kustomize ~/cka-lab/q13/prod   # xem trước
+kubectl apply -k ~/cka-lab/q13/prod`},
+
+{d:"Networking",p:8,t:"Gateway API HTTPRoute",hot:"Cần Internet",task:`<p>Gateway API CRDs are installed and namespace <code>q14</code> has a Gateway <code>main-gw</code> and a Service <code>api</code> on port <code>8080</code>.</p><p>Create an HTTPRoute <code>api-route</code> in <code>q14</code> that:</p><ul><li>attaches to Gateway <code>main-gw</code></li><li>matches hostname <code>shop.example.com</code></li><li>routes path prefix <code>/api</code> to Service <code>api</code> port <code>8080</code></li></ul>`,
+note:"Lab không cài Gateway controller nên route sẽ không có traffic thật. Script chấm kiểm tra spec.",
+setup:`kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.2.1/standard-install.yaml
+kubectl create ns q14
+kubectl -n q14 create deployment api --image=nginx:1.27-alpine
+kubectl -n q14 expose deployment api --port=8080 --target-port=80
+cat <<'EOF' | kubectl apply -f -
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: lab-class
+spec:
+  controllerName: example.com/lab-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: main-gw
+  namespace: q14
+spec:
+  gatewayClassName: lab-class
+  listeners:
+  - name: http
+    protocol: HTTP
+    port: 80
+EOF`,
+check:`r="kubectl -n q14 get httproute api-route -o jsonpath"
+[ "$($r='{.spec.parentRefs[0].name}')" = main-gw ] && [ "$($r='{.spec.hostnames[0]}')" = shop.example.com ] && [ "$($r='{.spec.rules[0].matches[0].path.value}')" = /api ] && [ "$($r='{.spec.rules[0].backendRefs[0].name}')" = api ] && [ "$($r='{.spec.rules[0].backendRefs[0].port}')" = 8080 ]`,
+sol:`cat <<'EOF' | kubectl apply -f -
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: api-route
+  namespace: q14
+spec:
+  parentRefs:
+  - name: main-gw
+  hostnames: ["shop.example.com"]
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api
+    backendRefs:
+    - name: api
+      port: 8080
+EOF`},
+
+{d:"Cluster",p:4,t:"CRD và kubectl explain",task:`<p>Write the names of all CRDs in API group <code>gateway.networking.k8s.io</code> to <code>~/cka-lab/q15/crds.txt</code>, one per line (e.g. <code>httproutes.gateway.networking.k8s.io</code>).</p><p>Write the <code>kubectl explain</code> documentation of the field <code>httproute.spec.rules.backendRefs</code> to <code>~/cka-lab/q15/backendrefs.txt</code>.</p>`,
+note:"Bài này dùng CRD được cài ở câu 14.",
+setup:`mkdir -p ~/cka-lab/q15`,
+check:`grep -qx 'httproutes.gateway.networking.k8s.io' ~/cka-lab/q15/crds.txt && grep -qx 'gateways.gateway.networking.k8s.io' ~/cka-lab/q15/crds.txt && grep -qi backendRefs ~/cka-lab/q15/backendrefs.txt`,
+sol:`kubectl get crd -o name | grep 'gateway.networking.k8s.io' | cut -d/ -f2 > ~/cka-lab/q15/crds.txt
+kubectl explain httproute.spec.rules.backendRefs > ~/cka-lab/q15/backendrefs.txt`},
+
+{d:"Networking",p:5,t:"Ingress",task:`<p>In namespace <code>q16</code> create an Ingress <code>shop-ing</code> with ingressClassName <code>nginx</code>.</p><p>Requests for host <code>shop.local</code> with path prefix <code>/cart</code> must go to Service <code>cart-svc</code> port <code>80</code>.</p>`,
+setup:`kubectl create ns q16
+kubectl -n q16 create deployment cart --image=nginx:1.27-alpine
+kubectl -n q16 expose deployment cart --name=cart-svc --port=80`,
+check:`i="kubectl -n q16 get ingress shop-ing -o jsonpath"
+[ "$($i='{.spec.ingressClassName}')" = nginx ] && [ "$($i='{.spec.rules[0].host}')" = shop.local ] && [ "$($i='{.spec.rules[0].http.paths[0].path}')" = /cart ] && [ "$($i='{.spec.rules[0].http.paths[0].pathType}')" = Prefix ] && [ "$($i='{.spec.rules[0].http.paths[0].backend.service.name}')" = cart-svc ]`,
+sol:`kubectl -n q16 create ingress shop-ing --class=nginx --rule="shop.local/cart*=cart-svc:80"
+kubectl -n q16 get ingress shop-ing -o yaml | grep -A8 rules`},
+
+{d:"Storage",p:4,t:"StorageClass mặc định",task:`<p>Create a StorageClass <code>fast-local</code> with provisioner <code>rancher.io/local-path</code>, <code>reclaimPolicy: Retain</code> and <code>volumeBindingMode: WaitForFirstConsumer</code>.</p><p>Make it the default StorageClass. It must be the <b>only</b> default in the cluster.</p>`,
+note:"rancher.io/local-path là provisioner có sẵn trên kind. Cụm khác thì dùng provisioner đang có (xem bằng kubectl get sc).",
+setup:`kubectl get storageclass`,
+check:`a=$(kubectl get sc fast-local -o jsonpath='{.metadata.annotations.storageclass\\.kubernetes\\.io/is-default-class}')
+n=$(kubectl get sc -o jsonpath='{range .items[*]}{.metadata.annotations.storageclass\\.kubernetes\\.io/is-default-class}{"\\n"}{end}' | grep -c true)
+r=$(kubectl get sc fast-local -o jsonpath='{.reclaimPolicy}')
+[ "$a" = true ] && [ "$n" -eq 1 ] && [ "$r" = Retain ]`,
+sol:`cat <<'EOF' | kubectl apply -f -
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: fast-local
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: rancher.io/local-path
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+EOF
+# bỏ default ở class cũ (trên kind là "standard")
+kubectl patch sc standard -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"false"}}}'
+kubectl get sc`},
+
+{d:"Networking",p:4,t:"DNS của Service",task:`<p>Namespace <code>q18</code> has a Service <code>web</code>.</p><p>Write the fully qualified domain name of this Service, on one line, to <code>~/cka-lab/q18/fqdn.txt</code>.</p><p>Using a temporary pod (image <code>busybox:1.36</code>) in <code>q18</code>, resolve that name with <code>nslookup</code> and save the output to <code>~/cka-lab/q18/dns.txt</code>.</p>`,
+setup:`kubectl create ns q18
+kubectl -n q18 create deployment web --image=nginx:1.27-alpine
+kubectl -n q18 expose deployment web --port=80
+mkdir -p ~/cka-lab/q18`,
+check:`ip=$(kubectl -n q18 get svc web -o jsonpath='{.spec.clusterIP}')
+grep -qx 'web.q18.svc.cluster.local' ~/cka-lab/q18/fqdn.txt && grep -q "$ip" ~/cka-lab/q18/dns.txt`,
+sol:`echo web.q18.svc.cluster.local > ~/cka-lab/q18/fqdn.txt
+kubectl -n q18 run tmp --image=busybox:1.36 --rm -i --restart=Never -- nslookup web.q18.svc.cluster.local > ~/cka-lab/q18/dns.txt
+cat ~/cka-lab/q18/dns.txt`}
+];
+
+const id=i=>"Q"+String(i+1).padStart(2,"0");
+const fn=i=>"q"+String(i+1).padStart(2,"0");
+const TOTAL=Q.reduce((s,q)=>s+q.p,0);
+const DUR=2*3600*1000;
+const $=s=>document.querySelector(s);
+
+let st={cur:0,done:{},flag:{},sol:{},start:null,pausedAt:null,grade:""};
+try{const s=JSON.parse(localStorage.getItem("ckaLab")||"null");if(s)st=Object.assign(st,s)}catch(e){}
+const save=()=>{try{localStorage.setItem("ckaLab",JSON.stringify(st))}catch(e){}};
+
+const checkOne=i=>`${fn(i)}(){\n${Q[i].check}\n}\n${fn(i)} && echo "${id(i)} PASS" || echo "${id(i)} FAIL"`;
+$("#all-setup").textContent=Q.map((q,i)=>`echo "== ${id(i)} setup"\n${q.setup}`).join("\n\n");
+$("#all-check").textContent="#!/usr/bin/env bash\n"+Q.map((q,i)=>`${fn(i)}(){\n${q.check}\n}`).join("\n")+"\nfor q in "+Q.map((q,i)=>fn(i)).join(" ")+"; do\n  if $q >/dev/null 2>&1; then echo \"$(echo $q | tr q Q) PASS\"; else echo \"$(echo $q | tr q Q) FAIL\"; fi\ndone";
+$("#all-clean").textContent=`for n in $(seq -w 1 18); do kubectl delete ns q$n --ignore-not-found --wait=false; done
+helm -n q12 uninstall podinfo 2>/dev/null
+kubectl delete pv pv-log --ignore-not-found
+kubectl delete sc fast-local --ignore-not-found
+kubectl delete gatewayclass lab-class --ignore-not-found
+kubectl label nodes --all disk- 2>/dev/null
+# trả lại default StorageClass của kind
+kubectl patch sc standard -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+rm -rf ~/cka-lab; sudo rm -rf /opt/cka-lab`;
+
+const results=()=>{const r={};(st.grade||"").split(/\n/).forEach(l=>{const m=l.match(/Q(\d{2})\s+(PASS|FAIL)/);if(m)r[+m[1]-1]=m[2]});return r};
+
+function side(){
+  const r=results();
+  $("#side").innerHTML=Q.map((q,i)=>{
+    const c=[st.done[i]?"done":"",st.flag[i]?"flag":"",r[i]==="PASS"?"pass":r[i]==="FAIL"?"fail":""].join(" ");
+    return `<button class="qb ${c}" data-i="${i}" aria-current="${i===st.cur}"><span class="n">${i+1}</span><span class="t">${q.t}</span><span class="p">${q.p}đ</span></button>`}).join("");
+  const nd=Object.values(st.done).filter(Boolean).length,nf=Object.values(st.flag).filter(Boolean).length;
+  $("#sDone").textContent=nd+"/18";$("#sFlag").textContent=nf;
+  const ks=Object.keys(r);
+  $("#sScore").textContent=ks.length?Q.reduce((s,q,i)=>s+(r[i]==="PASS"?q.p:0),0)+"/"+TOTAL:"–";
+}
+
+function sheet(){
+  const i=st.cur,q=Q[i];
+  const open=st.sol[i];
+  $("#sheet").innerHTML=`
+  <h2>Câu ${i+1}. ${q.t}</h2>
+  <div class="meta"><span class="tag">${q.p} điểm</span><span class="tag">${q.d}</span>${q.hot?`<span class="tag hot">${q.hot}</span>`:""}</div>
+  <div class="task">${q.task}</div>
+  ${q.note?`<p class="note">${q.note}</p>`:""}
+  <div class="blk"><h3>Setup <span>chạy trước khi làm</span><button class="copy" data-copy="x-setup">Copy</button></h3><pre id="x-setup"></pre></div>
+  <div class="blk"><h3>Kiểm tra <span>in ra PASS hoặc FAIL</span><button class="copy" data-copy="x-check">Copy</button></h3><pre id="x-check"></pre></div>
+  <div class="sol">${open?`<h3 style="font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">Lời giải <button class="copy" data-copy="x-sol">Copy</button></h3><pre id="x-sol"></pre>`
+   :`<div class="gate"><p>Lời giải đang ẩn. Mở ra trong lúc tính giờ sẽ làm kết quả luyện tập kém chính xác.</p><button id="bSol">Hiện lời giải</button></div>`}</div>
+  <div class="acts">
+    <button id="bPrev" ${i===0?"disabled":""}>← Câu trước</button>
+    <button id="bFlag">${st.flag[i]?"Bỏ cờ":"Gắn cờ"}</button>
+    <span class="sp"></span>
+    <button class="pri" id="bDone">${st.done[i]?"Đánh dấu chưa xong":"Đánh dấu đã xong"}</button>
+    <button id="bNext" ${i===Q.length-1?"disabled":""}>Câu sau →</button>
+  </div>`;
+  $("#x-setup").textContent=q.setup;
+  $("#x-check").textContent=checkOne(i);
+  if(open)$("#x-sol").textContent=q.sol;
+}
+
+function go(i){st.cur=Math.max(0,Math.min(Q.length-1,i));save();side();sheet();try{location.hash="q"+(st.cur+1)}catch(e){}}
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.i!==undefined){go(+b.dataset.i);if(innerWidth<900)$("#sheet").scrollIntoView({block:"start"});return}
+  if(b.dataset.copy){const t=document.getElementById(b.dataset.copy).textContent;
+    navigator.clipboard.writeText(t).then(()=>{b.textContent="Đã copy";setTimeout(()=>b.textContent="Copy",1400)}).catch(()=>{b.textContent="Không copy được, hãy bôi đen";});return}
+  const i=st.cur;
+  if(b.id==="bPrev")go(i-1);
+  if(b.id==="bNext")go(i+1);
+  if(b.id==="bDone"){st.done[i]=!st.done[i];save();side();sheet()}
+  if(b.id==="bFlag"){st.flag[i]=!st.flag[i];save();side();sheet()}
+  if(b.id==="bSol"){if(b.dataset.armed){st.sol[i]=1;save();sheet()}else{b.dataset.armed=1;b.textContent="Bấm lần nữa để xác nhận"}}
+  if(b.id==="bStart"){
+    if(!st.start){st.start=Date.now();st.pausedAt=null}
+    else if(st.pausedAt){st.start+=Date.now()-st.pausedAt;st.pausedAt=null}
+    else st.pausedAt=Date.now();
+    save();tick()}
+  if(b.id==="bReset"){if(b.dataset.armed){st={cur:0,done:{},flag:{},sol:{},start:null,pausedAt:null,grade:""};$("#paste").value="";save();delete b.dataset.armed;b.textContent="Đặt lại";go(0);grade();tick()}
+    else{b.dataset.armed=1;b.textContent="Xoá hết tiến độ?";setTimeout(()=>{delete b.dataset.armed;b.textContent="Đặt lại"},3000)}}
+});
+addEventListener("keydown",e=>{if(e.target.matches("textarea"))return;if(e.key==="ArrowRight")go(st.cur+1);if(e.key==="ArrowLeft")go(st.cur-1)});
+
+function tick(){
+  const now=st.pausedAt||Date.now();
+  const left=st.start?DUR-(now-st.start):DUR;
+  const a=Math.abs(left),h=Math.floor(a/3600000),m=Math.floor(a%3600000/60000),s=Math.floor(a%60000/1000);
+  const c=$("#clock");
+  c.textContent=(left<0?"+":"")+h+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
+  c.className="clock"+(left<0?" over":left<15*60000?" late":"");
+  $("#bStart").textContent=!st.start?"Bắt đầu":st.pausedAt?"Tiếp tục":"Tạm dừng";
+}
+setInterval(tick,1000);
+
+function grade(){
+  st.grade=$("#paste").value;save();
+  const r=results(),n=Object.keys(r).length,box=$("#res");
+  if(!n){box.className="res";box.innerHTML="";side();return}
+  const sc=Q.reduce((s,q,i)=>s+(r[i]==="PASS"?q.p:0),0);
+  const miss=Q.map((q,i)=>r[i]==="FAIL"?(i+1):null).filter(Boolean);
+  box.className="res "+(sc>=66?"ok":"no");
+  box.innerHTML=`<b>${sc}/${TOTAL}</b>${sc>=66?"Đạt mức qua (66).":"Chưa đạt mức qua (66)."} Đã chấm ${n}/18 bài.${miss.length?"<br>Cần xem lại câu: "+miss.join(", "):""}`;
+  side();
+}
+$("#paste").value=st.grade||"";
+$("#paste").addEventListener("input",grade);
+
+const h=(location.hash||"").match(/^#q(\d+)$/);if(h)st.cur=Math.min(Q.length-1,Math.max(0,+h[1]-1));
+side();sheet();grade();tick();
+}
+</script>
+</body>
+</html>
