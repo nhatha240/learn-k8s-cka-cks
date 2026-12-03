@@ -39,8 +39,14 @@ for seed in 1 2 3 17 4242 99999; do
   varied="$varied$(ids_of "$p" | head -1) "
 done
 t "different seeds give different exams" [ "$(tr ' ' '\n' <<<"$varied" | grep . | sort -u | wc -l | tr -d ' ')" -gt 1 ]
-empty_bank_fails() { ! (exam_pick cks 1) >/dev/null 2>&1; }
-t "empty bank is an error" empty_bank_fails
+unknown_exam_fails() { ! (exam_pick ckad 1) >/dev/null 2>&1; }
+t "unknown exam is an error" unknown_exam_fails
+cks_quota_ok() {   # CKS 16 tasks: largest remainder of 15/15/10/20/20/20 -> 3/2/2/3/3/3
+  local got; got=$(for id in $(ids_of "$(exam_pick cks 7)"); do q_meta "$id" domain; done | sort | uniq -c | awk '{printf "%s=%s ", $2, $1}')
+  [[ $got == "cluster-hardening=2 cluster-setup=3 microservice-vulnerabilities=3 monitoring-logging-runtime=3 supply-chain-security=3 system-hardening=2 " ]] || { echo "  got: $got"; return 1; }
+}
+t "cks: domain quotas" cks_quota_ok
+t "cks: one question per exclusive group" no_exclusive_clash "$(exam_pick cks 7)"
 
 # history JSON from a scores file
 mkdir -p "$SESSION_DIR"; echo "1 cka-rbac-sa 1" >"$SESSION_DIR/tasks"
