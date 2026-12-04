@@ -13,6 +13,10 @@ exam_domains() {   # exam_domains <cka|cks> -> "domain weight" lines (official c
     *) die "unknown exam: $1 (expected cka or cks)" ;;
   esac
 }
+# Hosts under 24 GB cannot run lab-main and lab-upgrade together under exam load (5 VMs: swap fills up, VM
+# networking drops). There, exams leave out lab-upgrade questions; `lab practice` still runs them one at a time.
+exam_skip_upgrade() { [[ ${LAB_EXAM_UPGRADE:-} != 1 ]] && (( $(host_mem_gb) < 24 )); }
+
 exam_size()      { case $1 in cka) echo 17 ;; cks) echo 16 ;; esac; }
 exam_pass_mark() { case $1 in cka) echo 66 ;; cks) echo 67 ;; esac; }
 
@@ -22,7 +26,9 @@ exam_pass_mark() { case $1 in cka) echo 66 ;; cks) echo 67 ;; esac; }
 exam_pick() {
   local exam=$1 seed=$2 size id pool
   size=$(exam_size "$exam")
+  local skip=0; exam_skip_upgrade && skip=1
   pool=$(for id in $(q_all "$exam"); do
+    (( skip )) && [[ $(q_meta "$id" context) == lab-upgrade ]] && continue
     printf '%s %s %s\n' "$id" "$(q_meta "$id" domain)" "$(q_meta "$id" exclusive)"
   done)
   [[ -n $pool ]] || die "no $exam questions in the bank yet"
@@ -63,18 +69,52 @@ cmd_exam() {
   seed=${seed:-$(( (RANDOM << 15 | RANDOM) % 100000 ))}
   [[ $seed =~ ^[0-9]+$ ]] || die "--seed must be a number"
   local picks; picks=$(exam_pick "$exam" "$seed")
+  if exam_skip_upgrade; then
+    warn "this machine has $(host_mem_gb) GB RAM: questions that need the lab-upgrade cluster are left out of exams"
+    warn "(practice them one by one with 'lab practice <id>', or force them with LAB_EXAM_UPGRADE=1)"
+  fi
   if session_active; then log "cleaning up the previous session"; session_cleanup; fi
   # shellcheck disable=SC2046
   ensure_clusters $(awk '{print $1}' <<<"$picks")
   bundle_push
   session_new exam
   session_set exam "$exam"; session_set seed "$seed"
-  log "exam $exam (seed $seed): $(wc -l <<<"$picks" | tr -d ' ') tasks - setting up, this takes a while"
+  log "exam $exam (seed $seed): $(wc -l <<<"$picks" | tr -d ' ') tasks, set up one at a time"
   while read -r id tseed; do session_add "$id" "$tseed"; done <<<"$picks"
-  session_setup || die "setup failed - see $SESSION_DIR/logs/ ('lab end' cleans up)"
+  exam_open 1 || die "setup failed - see $SESSION_DIR/logs/ ('lab end' cleans up)"
   session_set started "$(date +%s)"; session_set deadline $(( $(date +%s) + EXAM_DURATION ))
   echo; ok "exam started: 2h from now. Pass mark $(exam_pass_mark "$exam")%"
-  echo "  lab task [n]  |  lab flag <n>  |  lab time  |  lab grade  |  lab end"
+  echo "  Tasks are set up one at a time. Moving on SUBMITS the current task (graded, then removed)."
+  echo "  lab task [n]  |  lab next  |  lab goto <n>  |  lab flag <n>  |  lab time  |  lab grade  |  lab end"
+  echo; session_show_task 1
+}
+
+# goto <n>: submit the current task and set up task n. Setup time is added back to the clock.
+cmd_goto() {
+  session_active || die "no active session"
+  [[ $(session_get mode) == exam ]] || die "goto is for exams (practice has a single task)"
+  [[ -z $(session_get graded) ]] || die "the exam is graded: start a new one with 'lab exam'"
+  local n=${1:-} cur t0 dl
+  [[ $n =~ ^[0-9]+$ && -n $(session_task "$n") ]] || die "usage: lab goto <task number 1-$(session_count)>"
+  cur=$(session_get current)
+  [[ $n == "$cur" ]] && { session_show_task "$n"; return; }
+  task_submitted "$n" && die "task $n was already submitted"
+  t0=$(date +%s)
+  bundle_push
+  [[ -n $cur ]] && ! task_submitted "$cur" && exam_submit "$cur"
+  exam_open "$n" || die "could not set up task $n"
+  dl=$(session_get deadline); [[ -n $dl ]] && session_set deadline $(( dl + $(date +%s) - t0 ))
+  echo; session_show_task "$n"
+}
+cmd_next() {
+  session_active || die "no active session"
+  local cur total n i
+  cur=$(session_get current); total=$(session_count)
+  for i in $(seq 1 "$total"); do
+    n=$(( (cur + i - 1) % total + 1 ))
+    [[ $n != "$cur" ]] && ! task_submitted "$n" && { cmd_goto "$n"; return; }
+  done
+  echo "no other open task: run 'lab grade' to finish"
 }
 
 fmt_dur() { local s=${1#-}; printf '%d:%02d:%02d' $((s/3600)) $((s%3600/60)) $((s%60)); }

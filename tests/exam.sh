@@ -29,16 +29,25 @@ seeds_valid() { awk '$2 < 1 || $2 > 99999 {bad=1} END {exit bad}' <<<"$1"; }
 
 varied=""
 for seed in 1 2 3 17 4242 99999; do
-  p=$(exam_pick cka "$seed")
+  p=$(LAB_HOST_MEM_GB=32 exam_pick cka "$seed")
   t "seed $seed: 17 tasks" [ "$(wc -l <<<"$p" | tr -d ' ')" = 17 ]
   t "seed $seed: domain quotas" quota_ok "$p"
   t "seed $seed: one question per exclusive group" no_exclusive_clash "$p"
   t "seed $seed: no duplicate questions" no_duplicates "$p"
   t "seed $seed: task seeds in range" seeds_valid "$p"
-  t "seed $seed: deterministic" [ "$p" = "$(exam_pick cka "$seed")" ]
+  t "seed $seed: deterministic" [ "$p" = "$(LAB_HOST_MEM_GB=32 exam_pick cka "$seed")" ]
   varied="$varied$(ids_of "$p" | head -1) "
 done
 t "different seeds give different exams" [ "$(tr ' ' '\n' <<<"$varied" | grep . | sort -u | wc -l | tr -d ' ')" -gt 1 ]
+no_upgrade_ctx() { local id; for id in $(ids_of "$1"); do [[ $(q_meta "$id" context) == lab-upgrade ]] && return 1; done; return 0; }
+for seed in 1 2 3 7 17 4242; do
+  t "16 GB host, seed $seed: no lab-upgrade question" no_upgrade_ctx "$(LAB_HOST_MEM_GB=16 exam_pick cka "$seed")"
+  t "16 GB host, seed $seed: domain quotas still met" quota_ok "$(LAB_HOST_MEM_GB=16 exam_pick cka "$seed")"
+done
+some_upgrade() { local s; for s in $(seq 1 30); do no_upgrade_ctx "$(LAB_HOST_MEM_GB=32 exam_pick cka "$s")" || return 0; done; return 1; }
+t "32 GB host: lab-upgrade questions can be picked" some_upgrade
+forced() { local s; for s in $(seq 1 30); do no_upgrade_ctx "$(LAB_HOST_MEM_GB=16 LAB_EXAM_UPGRADE=1 exam_pick cka "$s")" || return 0; done; return 1; }
+t "16 GB host + LAB_EXAM_UPGRADE=1: lab-upgrade questions can be picked" forced
 unknown_exam_fails() { ! (exam_pick ckad 1) >/dev/null 2>&1; }
 t "unknown exam is an error" unknown_exam_fails
 cks_quota_ok() {   # CKS 16 tasks: largest remainder of 15/15/10/20/20/20 -> 3/2/2/3/3/3

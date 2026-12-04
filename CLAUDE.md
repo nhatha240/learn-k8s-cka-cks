@@ -43,6 +43,9 @@ make install                    # links bin/lab into ~/.local/bin
 - `lab-main`: v1.37, 1 CP + 2 workers, **Cilium** (kube-proxy replacement, Ingress + Gateway API, WireGuard for
   the CKS encryption task), containerd, metrics-server, local-path-provisioner. No ingress-nginx (retired 2026-03).
 - `lab-upgrade`: v1.36, 1 CP + 1 worker, **Calico**. Used for upgrade, etcd and CNI tasks. Started on demand.
+- Hosts under 24 GB (decided with the user 2026-12-04): `lab exam` leaves out lab-upgrade questions, because 5 VMs
+  under exam load exhaust a 16 GB Mac (swap full, VM network drops, multipassd ssh breaks). `lab practice` still runs
+  them one at a time. `LAB_EXAM_UPGRADE=1` forces them in. `LAB_HOST_MEM_GB` fakes the RAM size for tests.
 - Make, not Task. The CLI is bash: `bin/lab`. `make install` symlinks it to `~/.local/bin/lab` (no sudo).
 - Distribution: public GitHub repo + local web UI (decided 2026-12-03). No hosted service.
 - Git repo uses the **SHA-256 object format** (the GitHub repo was created that way). Clone normally. Do not
@@ -65,7 +68,10 @@ make install                    # links bin/lab into ~/.local/bin
   `cluster/kubeadm-patches/`. Every phase has a watchdog (`LAB_PHASE_TIMEOUT`, 600s). Selftest reports `INFRA`
   instead of FAIL when the API is unhealthy. If a CP gets stuck in an overload loop, `lab restore` recovers it.
 - Exam mode lives in `lib/exam.sh`: `exam_pick` (awk, seeded) fills per-domain quotas by largest remainder, max one
-  question per `exclusive:` group. The first `lab grade` of a session writes `history/<ts>-<mode>-<exam>.json`.
+  question per `exclusive:` group. Exams set up ONE task at a time (user decision 2026-12-04: 17 tasks at once
+  overloaded 2 GB workers): `lab goto N` / `lab next` / clicking a task in the web UI submits the current task (graded,
+  then cleaned up) and sets up N; setup time is added back to the deadline. Submitted tasks cannot be redone; per-task
+  scores stay hidden until `lab grade`, which also scores never-opened tasks as 0. The first `lab grade` of a session writes `history/<ts>-<mode>-<exam>.json`.
 - Web UI: `lab web` → `web/server.py` (python3 stdlib only, binds 127.0.0.1, per-run token + Host check, strict CSP).
   It reads session files and runs `bin/lab` for every action (one background job at a time). Static files in
   `web/static/` (no build step, no CDN). Terminal = ttyd (pinned in versions.env) as systemd unit `lab-ttyd` in

@@ -30,6 +30,13 @@ vm_cpus() {   # CP gets 3 vCPUs when the host has >= 8 threads (control plane bo
 vm_disk() { echo 20G; }
 
 vm_exists() { multipass info "$1" >/dev/null 2>&1; }
+# The multipass daemon answers at all. When it does not, "no such VM" answers are meaningless.
+mp_daemon_ok() { multipass list --format csv </dev/null 2>/dev/null | cat >/dev/null; [[ ${PIPESTATUS[0]} == 0 ]]; }
+need_daemon() {
+  mp_daemon_ok || die "the multipass daemon does not answer ('multipass list' fails). Restart it, then retry:
+     macOS: sudo launchctl kickstart -k system/com.canonical.multipassd   Linux: sudo snap restart multipass
+   (restarting the daemon shuts the lab VMs down cleanly; 'lab up' starts them again)"
+}
 vm_state()  {
   local j; j=$(multipass info "$1" --format json 2>/dev/null) || { echo Missing; return; }
   jq -r --arg n "$1" '.info[$n].state // "Missing"' <<<"$j"
@@ -42,7 +49,9 @@ vm_ip()     { multipass info "$1" --format json | jq -r --arg n "$1" '.info[$n].
 vm_cached_ip() { awk -v n="$1" '$2==n {print $1; exit}' "$LAB_HOME/hosts" 2>/dev/null; }
 vm_ssh() {
   local n=$1 ip; shift
-  ip=$(vm_cached_ip "$n"); [[ -n $ip && -f $LAB_HOME/id_ed25519 ]] || return 255
+  ip=$(vm_cached_ip "$n")
+  [[ -n $ip ]] || ip=$(vm_ip "$n" 2>/dev/null)      # not cached yet: ask multipass (works even when its ssh does not)
+  [[ $ip =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ && -f $LAB_HOME/id_ed25519 ]] || return 255
   ssh -i "$LAB_HOME/id_ed25519" -o BatchMode=yes -o ConnectTimeout=8 -o LogLevel=ERROR \
       -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
       -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
@@ -62,8 +71,8 @@ vm_exec()   { local n=$1; shift; mp_exec "$n" "$@"; }
 vm_copy() {
   local src=$1 dst=$2 node ip from to
   if [[ $src == lab-*:* ]]; then node=${src%%:*}; else node=${dst%%:*}; fi
-  ip=$(vm_cached_ip "$node")
-  if [[ -n $ip && -f $LAB_HOME/id_ed25519 ]]; then
+  ip=$(vm_cached_ip "$node"); [[ -n $ip ]] || ip=$(vm_ip "$node" 2>/dev/null)
+  if [[ $ip =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ && -f $LAB_HOME/id_ed25519 ]]; then
     from=$src; to=$dst
     [[ $src == "$node":* ]] && from="ubuntu@$ip:${src#*:}"
     [[ $dst == "$node":* ]] && to="ubuntu@$ip:${dst#*:}"

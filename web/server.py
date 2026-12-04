@@ -83,6 +83,10 @@ def session_state() -> dict | None:
                 except ValueError:
                     continue
                 scores[int(p[0])] = {"ok": int_or(p[4], 0), "checks": int_or(p[5], 0), "points": pts}
+    submitted = set()
+    if (SESSION / "submitted").exists():
+        submitted = {int_or(x) for x in (SESSION / "submitted").read_text().split()}
+    graded = bool(info.get("graded")) or info.get("mode") == "practice"
     tasks = []
     for line in tasks_file.read_text().splitlines():
         p = line.split()
@@ -93,14 +97,17 @@ def session_state() -> dict | None:
         tasks.append({
             "n": n, "domain": m.get("domain", ""), "weight": int_or(m.get("weight"), 0),
             "time": m.get("time_estimate", ""), "context": m.get("context", ""),
-            "flagged": n in flags, "score": scores.get(n),
+            "flagged": n in flags, "submitted": n in submitted,
+            # like the real exam, per-task scores stay hidden until the exam is graded
+            "score": scores.get(n) if graded else None,
             # the id is a hint, so it is only revealed after grading (like the real exam)
             "id": qid if info.get("graded") or info.get("mode") == "practice" else None,
         })
     return {
         "mode": info.get("mode"), "exam": info.get("exam") or None, "seed": int_or(info.get("seed")),
         "started": int_or(info.get("started")), "deadline": int_or(info.get("deadline")),
-        "graded": int_or(info.get("graded")), "created": int_or(info.get("created")), "tasks": tasks,
+        "graded": int_or(info.get("graded")), "created": int_or(info.get("created")),
+        "current": int_or(info.get("current")), "tasks": tasks,
     }
 
 
@@ -214,6 +221,11 @@ def build_action(body: dict) -> list[str]:
         if not ID_RE.fullmatch(qid) or qid not in {q["id"] for q in bank()}:
             raise ValueError("unknown question")
         return ["practice", qid, *seed_args]
+    if action == "goto":
+        n = str(body.get("n", ""))
+        if not re.fullmatch(r"\d{1,2}", n):
+            raise ValueError("bad task number")
+        return ["goto", n]
     if action in ("grade", "end"):
         return [action]
     if action == "restore":

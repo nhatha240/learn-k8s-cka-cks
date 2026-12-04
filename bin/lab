@@ -36,6 +36,7 @@ Cluster:
 
 Practice / exam:
   lab exam cka|cks [--seed N]    start a 2h mock exam (16-17 tasks, same seed = same exam)
+  lab next | lab goto <n>        submit the current task and move on (exams set up one task at a time)
   lab time                       time left in the exam
   lab flag [n]                   toggle a flag on task n (no n: list flagged tasks)
   lab stats                      results history: exams, domains, weakest questions
@@ -96,8 +97,10 @@ launch_node() {   # launch + prep one node; logs to $LAB_HOME/logs/<node>.log
 wire_hosts_and_ssh() {    # /etc/hosts with every lab node + ssh trust from the CPs
   local n ip hosts="" pub
   for n in $(all_nodes); do
-    [[ $(vm_state "$n") == Running ]] || continue
-    ip=$(vm_ip "$n"); hosts="$hosts$ip $n"$'\n'
+    # stopped nodes keep their last known IP (multipass keeps it across restarts): dropping them would leave
+    # ssh with no address for a cluster that is started later
+    if [[ $(vm_state "$n") == Running ]]; then ip=$(vm_ip "$n"); else ip=$(vm_cached_ip "$n"); fi
+    [[ $ip =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && hosts="$hosts$ip $n"$'\n'
   done
   printf '%s' "$hosts" >"$LAB_HOME/hosts"
   pub=$(cat "$LAB_HOME/id_ed25519.pub")
@@ -198,17 +201,41 @@ cks_tools() {
 
 targets() { if [[ $# -gt 0 && -n ${1:-} ]]; then cluster_nodes "$1" >/dev/null; echo "$1"; else all_clusters; fi; }
 
+# cluster_built <cp>: 0 = built, 1 = not built (no VM, or reachable and no marker), 2 = exists but unreachable.
+# "Cannot check" must never be read as "not built": that would rebuild over a working cluster.
+cluster_built() {
+  local cp=$1 rc
+  mp_daemon_ok || return 2              # daemon down: "no such VM" would be a lie
+  vm_exists "$cp" || return 1
+  [[ $(vm_state "$cp") == Running ]] || multipass start "$cp" >/dev/null || return 2
+  if [[ -f $LAB_HOME/id_ed25519 ]]; then   # vm_ssh finds the IP (cache, else multipass info)
+    for _ in $(seq 1 30); do            # sshd needs a moment after a (re)start
+      rc=0; vm_ssh "$cp" test -f /var/lib/lab-cluster-built 2>/dev/null || rc=$?
+      case $rc in 0) return 0 ;; 1) return 1 ;; esac
+      sleep 4
+    done
+  fi
+  # never ">/dev/null" on multipass exec (hangs on macOS 1.17); 255 = multipass could not connect
+  multipass exec "$cp" -- test -f /var/lib/lab-cluster-built </dev/null 2>/dev/null | cat; rc=${PIPESTATUS[0]}
+  case $rc in 0) return 0 ;; 1) return 1 ;; *) return 2 ;; esac
+}
+
 cmd_up() {
   need multipass || die "multipass missing - run 'lab doctor'"
   need jq || die "jq missing - run 'lab doctor'"
+  need_daemon
   ensure_ssh_key
   local c n built=""
+  local st
   for c in $(targets "${1:-}"); do
-    if vm_exists "$(cluster_cp "$c")" && vm_exec "$(cluster_cp "$c")" test -f /var/lib/lab-cluster-built 2>/dev/null; then
-      for n in $(cluster_nodes "$c"); do [[ $(vm_state "$n") == Running ]] || multipass start "$n" >/dev/null; done
-    else
-      build_cluster "$c"; built="$built $c"
-    fi
+    st=0; cluster_built "$(cluster_cp "$c")" || st=$?
+    case $st in
+      0) for n in $(cluster_nodes "$c"); do [[ $(vm_state "$n") == Running ]] || multipass start "$n" >/dev/null; done ;;
+      1) build_cluster "$c"; built="$built $c" ;;
+      *) die "$c: $(cluster_cp "$c") exists but cannot be reached over ssh, so it is not rebuilt.
+   Check 'multipass list'. If multipass itself fails ('No route to host'), restart its daemon:
+     macOS: sudo launchctl kickstart -k system/com.canonical.multipassd   Linux: sudo snap restart multipass" ;;
+    esac
   done
   wire_hosts_and_ssh
   merge_kubeconfigs
@@ -301,11 +328,14 @@ cmd_restore() {
 # ---------------------------------------------------------------- questions
 # Start every cluster the questions need (lab-upgrade is on-demand on small hosts).
 ensure_clusters() {
-  local c n
+  local c n stale=0
   for c in $(q_contexts "$@"); do
     if [[ $(vm_state "$(cluster_cp "$c")") != Running ]]; then log "starting $c (needed by these tasks)"; cmd_up "$c"; fi
     for n in $(cluster_nodes "$c"); do [[ $(vm_state "$n") == Running ]] || multipass start "$n" >/dev/null; done
+    # a cluster that was stopped during the last merge is missing from the kubeconfig: merge again
+    grep -q "^  name: $c\$" "$LAB_HOME/kubeconfig" 2>/dev/null || stale=1
   done
+  if (( stale )); then wire_hosts_and_ssh; merge_kubeconfigs; fi
 }
 
 # Cleanup = the question's cleanup.sh, plus a snapshot restore for tasks that cannot be undone
@@ -365,16 +395,24 @@ grade_one() {   # grade_one <n> -> prints check output; echoes "x y" score to fd
 cmd_grade() {
   session_active || die "no active session"
   bundle_push
-  local n id seed w x y pts total=0 max=0 sf
-  sf="$SESSION_DIR/scores"; : >"$sf"; mkdir -p "$SESSION_DIR/grade"
+  local n id seed w x y pts total=0 max=0 sf cur
+  sf="$SESSION_DIR/scores"; mkdir -p "$SESSION_DIR/grade"
+  if [[ $(session_get mode) == exam ]]; then
+    if [[ -z $(session_get graded) ]]; then
+      cur=$(session_get current)
+      [[ -n $cur ]] && ! task_submitted "$cur" && exam_submit "$cur"
+      for n in $(seq 1 "$(session_count)"); do      # never opened = 0 points
+        task_submitted "$n" && continue
+        echo "  ✗ not attempted" >"$SESSION_DIR/grade/$n.txt"; score_write "$n" 0 1; echo "$n" >>"$SESSION_DIR/submitted"
+      done
+    fi
+  else
+    : >"$sf"
+    for n in $(seq 1 "$(session_count)"); do grade_task "$n"; done
+  fi
   for n in $(seq 1 "$(session_count)"); do
     read -r id seed <<<"$(session_task "$n")"
-    w=$(q_meta "$id" weight)
-    printf '%s[%s] %s%s\n' "$C_B" "$n" "$id" "$C_0"
-    grade_one "$n" 3>"$SESSION_DIR/score.tmp" | tee "$SESSION_DIR/grade/$n.txt"
-    read -r x y <"$SESSION_DIR/score.tmp"
-    pts=$(awk -v w="$w" -v x="$x" -v y="$y" 'BEGIN{printf "%.1f", (y>0? w*x/y : 0)}')
-    echo "$n $id $(q_meta "$id" domain) $w $x $y $pts" >>"$sf"
+    printf '%s[%s] %s%s\n' "$C_B" "$n" "$id" "$C_0"; cat "$SESSION_DIR/grade/$n.txt" 2>/dev/null
   done
   echo
   printf '%-3s %-34s %-22s %7s %9s\n' '#' TASK DOMAIN CHECKS POINTS
@@ -499,6 +537,8 @@ main() {
     time) cmd_time "$@" ;;
     flag) cmd_flag "$@" ;;
     stats) cmd_stats "$@" ;;
+    goto) cmd_goto "$@" ;;
+    next) cmd_next "$@" ;;
     web) cmd_web "$@" ;;
     task) cmd_task "$@" ;;
     grade) cmd_grade "$@" ;;

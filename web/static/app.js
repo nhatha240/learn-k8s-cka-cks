@@ -13,7 +13,7 @@ const DOMAINS = {
   "system-hardening": "System Hardening", "microservice-vulnerabilities": "Microservice Vulns",
   "supply-chain-security": "Supply Chain", "monitoring-logging-runtime": "Monitoring & Runtime",
 };
-const JOB_TITLES = { exam: "Đang dựng đề thi", practice: "Đang dựng bài luyện", grade: "Đang chấm điểm",
+const JOB_TITLES = { goto: "Đang nộp câu hiện tại và dựng câu mới", exam: "Đang dựng đề thi", practice: "Đang dựng bài luyện", grade: "Đang chấm điểm",
   end: "Đang dọn dẹp phiên", restore: "Đang khôi phục cụm về snapshot sạch" };
 const PASS = { cka: 66, cks: 67 };
 
@@ -173,11 +173,12 @@ function sessionKey() { const s = ui.state.session; return `${s.mode}-${s.seed}-
 function renderSide() {
   const s = ui.state.session;
   $("#side").replaceChildren(...s.tasks.map((t) => {
-    const sc = t.score, cls = ["qb", t.flagged && "flag", sc && (sc.ok === sc.checks ? "pass" : "fail")].filter(Boolean).join(" ");
+    const sc = t.score, cls = ["qb", t.flagged && "flag", sc && (sc.ok === sc.checks ? "pass" : "fail"),
+      t.n === s.current && !s.graded && "live", t.submitted && !s.graded && "done"].filter(Boolean).join(" ");
     return el("button", { type: "button", class: cls, "aria-current": String(t.n === ui.cur), onclick: () => { ui.cur = t.n; renderSheet(); renderSide(); } },
       el("span", { class: "n" }, String(t.n)), el("span", { class: "t" }, domainName(t.domain)),
       el("span", { class: "f", "aria-label": t.flagged ? "đã gắn cờ" : null }, "⚑"),
-      el("span", { class: "p" }, sc ? `${sc.points}/${t.weight}` : `${t.weight}đ`));
+      el("span", { class: "p" }, sc ? `${sc.points}/${t.weight}` : t.submitted && !s.graded ? "đã nộp" : `${t.weight}đ`));
   }));
 }
 
@@ -207,9 +208,22 @@ async function renderSheet() {
     el("span", { class: "sp" }),
     el("button", { type: "button", disabled: t.n === s.tasks.length, onclick: () => go(t.n + 1) }, "Bài sau →"));
   const parts = [el("h2", {}, `Bài ${t.n}`), meta, body, acts];
+  if (s.mode === "exam" && !s.graded) parts.splice(2, 0, taskStatus(s, t));
   if (s.graded) parts.push(await gradePanel(t), await solutionPanel(t));
   else parts.push(el("div", { class: "panel sol-gate" }, el("p", {}, "Lời giải mở sau khi chấm điểm, giống cách luyện trên killer.sh.")));
   if (ui.cur === t.n) sheet.replaceChildren(...parts);
+}
+
+// Exams set up one task at a time: only the current task exists on the cluster.
+function taskStatus(s, t) {
+  if (t.n === s.current) return el("p", { class: "status live" }, "Đang làm: câu này đã được dựng trên cluster.");
+  if (t.submitted) return el("p", { class: "status done" }, "Đã nộp: câu này đã được chấm và dọn khỏi cluster. Điểm hiện sau khi chấm cả bài.");
+  const busy = ui.state.job.running;
+  return el("div", { class: "status open" },
+    el("p", {}, `Câu này chưa được dựng. Mở nó sẽ nộp câu ${s.current}: câu ${s.current} được chấm ngay và không làm lại được.`),
+    el("button", { type: "button", class: "pri", disabled: busy,
+      onclick: (e) => armed(e.currentTarget, `Bấm lần nữa: nộp câu ${s.current}`, () => run("goto", { n: t.n })) },
+      `Nộp câu ${s.current} và mở câu ${t.n}`));
 }
 
 async function gradePanel(t) {

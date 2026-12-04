@@ -73,6 +73,11 @@ class BuildActionTest(ServerTestBase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.srv.build_action({"action": "practice", "id": bad})
 
+    def test_goto_task(self) -> None:
+        self.assertEqual(self.srv.build_action({"action": "goto", "n": 3}), ["goto", "3"])
+        with self.assertRaises(ValueError):
+            self.srv.build_action({"action": "goto", "n": "3;rm"})
+
     def test_rejects_unknown_action(self) -> None:
         with self.assertRaises(ValueError):
             self.srv.build_action({"action": "down"})
@@ -89,6 +94,17 @@ class SessionStateTest(ServerTestBase):
         self.assertEqual([t["flagged"] for t in st["tasks"]], [False, True])
         self.assertEqual(st["tasks"][0]["domain"], "cluster-architecture")
         self.assertEqual((st["seed"], st["deadline"], st["graded"]), (7, 7400, None))
+
+    def test_exam_hides_scores_until_graded(self) -> None:
+        self.write_session()
+        s = self.home / "session"
+        (s / "scores").write_text("1 cka-rbac-sa cluster-architecture 4 2 2 4.0\n")
+        (s / "submitted").write_text("1\n")
+        (s / "info").write_text((s / "info").read_text() + "current=2\n")
+        st = self.srv.session_state()
+        self.assertEqual(st["current"], 2)
+        self.assertEqual([t["submitted"] for t in st["tasks"]], [True, False])
+        self.assertIsNone(st["tasks"][0]["score"])
 
     def test_graded_reveals_ids_and_scores(self) -> None:
         self.write_session(graded=True)

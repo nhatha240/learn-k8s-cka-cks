@@ -18,6 +18,7 @@ die()  { printf '%s✗%s %s\n' "$C_R" "$C_0" "$*" >&2; exit 1; }
 host_os()   { uname -s; }
 host_arch() { case "$(uname -m)" in x86_64|amd64) echo amd64;; arm64|aarch64) echo arm64;; *) uname -m;; esac; }
 host_mem_gb() {
+  [[ -n ${LAB_HOST_MEM_GB:-} ]] && { echo "$LAB_HOST_MEM_GB"; return; }   # tests can pretend another size
   if [[ "$(host_os)" == Darwin ]]; then echo $(( $(sysctl -n hw.memsize) / 1073741824 ))
   else awk '/MemTotal/ {printf "%d", $2/1048576}' /proc/meminfo; fi
 }

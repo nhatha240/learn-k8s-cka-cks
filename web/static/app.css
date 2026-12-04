@@ -195,3 +195,13 @@ button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
   .top.compact .ctl { grid-column: 1 / -1; }
 }
 @media (max-width: 1100px) { .qb { grid-auto-flow: column; gap: 4px; } }
+
+/* one-task-at-a-time exams */
+.qb.live .n { color: var(--blue-ink); font-weight: 700; }
+.qb.live .n::after { content: " ●"; font-size: 10px; vertical-align: middle; }
+.qb.done .t { color: var(--mute); }
+.status { margin: 0 0 16px; padding: 10px 14px; border-radius: var(--r-m); font-size: 14.5px; }
+.status.live { background: light-dark(#eef3fe, #18213a); color: var(--blue-ink); }
+.status.done { background: var(--card); color: var(--mute); }
+.status.open { background: light-dark(#fff3f1, #2a1a18); }
+.status.open p { margin: 0 0 10px; }
