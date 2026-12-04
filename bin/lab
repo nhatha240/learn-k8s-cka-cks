@@ -36,6 +36,8 @@ Cluster:
 
 Practice / exam:
   lab exam cka|cks [--seed N]    start a 2h mock exam (16-17 tasks, same seed = same exam)
+           ... --set A|B         one of two fixed exams per track (A and B share as few tasks as possible)
+  lab restart                    throw the session away and set the same tasks up again from scratch
   lab time                       time left in the exam
   lab flag [n]                   toggle a flag on task n (no n: list flagged tasks)
   lab stats                      results history: exams, domains, weakest questions
@@ -398,7 +400,8 @@ grade_one() {   # grade_one <n> -> prints check output; echoes "x y" score to fd
   local n=$1 id seed out x y
   read -r id seed <<<"$(session_task "$n")"
   # the candidate has finished: cap every wait in check.sh (selftest keeps the full windows)
-  out=$(LAB_WAIT_MAX=${LAB_WAIT_MAX:-15} q_exec "$id" check "$seed" 2>&1) || true
+  local base=""; [[ -f $SESSION_DIR/baseline/$n.txt ]] && base=$(cat "$SESSION_DIR/baseline/$n.txt")
+  out=$(LAB_WAIT_MAX=${LAB_WAIT_MAX:-15} LAB_BASELINE="$base" q_exec "$id" check "$seed" 2>&1) || true
   printf '%s\n' "$out" | grep -v '^SCORE' || true
   x=$(printf '%s\n' "$out" | awk '/^SCORE/ {split($2,a,"/"); print a[1]}' | tail -1)
   y=$(printf '%s\n' "$out" | awk '/^SCORE/ {split($2,a,"/"); print a[2]}' | tail -1)
@@ -539,6 +542,7 @@ main() {
     list) cmd_list "$@" ;;
     practice) cmd_practice "$@" ;;
     exam) cmd_exam "$@" ;;
+    restart) cmd_restart "$@" ;;
     time) cmd_time "$@" ;;
     flag) cmd_flag "$@" ;;
     stats) cmd_stats "$@" ;;

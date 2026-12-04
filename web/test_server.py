@@ -73,6 +73,12 @@ class BuildActionTest(ServerTestBase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.srv.build_action({"action": "practice", "id": bad})
 
+    def test_exam_set_and_restart(self) -> None:
+        self.assertEqual(self.srv.build_action({"action": "exam", "exam": "cka", "set": "B"}), ["exam", "cka", "--set", "B"])
+        self.assertEqual(self.srv.build_action({"action": "restart"}), ["restart"])
+        with self.assertRaises(ValueError):
+            self.srv.build_action({"action": "exam", "exam": "cka", "set": "C"})
+
     def test_rejects_unknown_action(self) -> None:
         with self.assertRaises(ValueError):
             self.srv.build_action({"action": "down"})

@@ -17,6 +17,7 @@ lint:               ## shellcheck every script
 	shellcheck -x -P SCRIPTDIR $(SH_FILES)
 test:               ## host-only tests (no VMs): exam picker, history, web server
 	tests/exam.sh
+	tests/assert.sh
 	python3 -m unittest discover -s web
 up:
 	bin/lab up

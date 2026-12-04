@@ -56,6 +56,8 @@ Máy dưới 24 GB RAM thì `lab-upgrade` chỉ được bật khi câu hỏi c�
 
 ```bash
 lab exam cka                     # 17 câu chia theo tỉ trọng domain, 2 giờ. Thêm --seed N để thi lại đúng đề đó
+lab exam cka --set A             # bộ đề cố định A (hoặc B): như 2 lượt thi của một simulator, để so điểm giữa các lần
+lab restart                      # bỏ phiên hiện tại, dựng lại đúng đề này từ đầu
 lab task 3                       # xem câu 3   (lab task: xem tất cả)
 lab flag 3                       # gắn/bỏ cờ câu 3
 lab time                         # thời gian còn lại
@@ -67,6 +69,10 @@ lab stats                        # lịch sử: các lần thi, % theo domain, n
 Câu có thể đụng nhau (cùng sửa kubelet, CoreDNS, StorageClass mặc định, hoặc cùng cần `lab-upgrade`) không bao giờ vào chung một đề.
 
 Máy **dưới 24 GB RAM**: đề thi không chọn các câu cần cluster `lab-upgrade` (kubeadm upgrade, etcd restore, CNI, API server hỏng), vì chạy 5 VM cùng lúc làm máy 16 GB hết RAM. Hãy luyện các câu này riêng bằng `lab practice <id>`. Muốn vẫn đưa vào đề thì đặt `LAB_EXAM_UPGRADE=1`.
+
+**Không có điểm "cho không":** ngay sau khi dựng mỗi câu, lab ghi lại những tiêu chí đã đúng sẵn (ví dụ "image không đổi", "pod khác không bị ảnh hưởng"). Các tiêu chí đó chỉ được tính điểm khi mọi tiêu chí còn lại của câu đều đạt. Câu chưa làm được 0 điểm, câu làm đúng hết được trọn điểm.
+
+Web UI có thêm nút **Làm lại từ đầu** và ô **Ghi chú** dưới terminal (chỉ lưu trong trình duyệt của bạn).
 
 Kết quả lần chấm **đầu tiên** của mỗi phiên được lưu vào `history/*.json` trong repo, nên tiến độ đồng bộ qua git giữa các máy.
 

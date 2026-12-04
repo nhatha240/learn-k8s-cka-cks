@@ -99,6 +99,7 @@ def session_state() -> dict | None:
         })
     return {
         "mode": info.get("mode"), "exam": info.get("exam") or None, "seed": int_or(info.get("seed")),
+        "set": info.get("set") or None,
         "started": int_or(info.get("started")), "deadline": int_or(info.get("deadline")),
         "graded": int_or(info.get("graded")), "created": int_or(info.get("created")), "tasks": tasks,
     }
@@ -208,13 +209,17 @@ def build_action(body: dict) -> list[str]:
     if action == "exam":
         if body.get("exam") not in ("cka", "cks"):
             raise ValueError("exam must be cka or cks")
+        if body.get("set") not in (None, ""):
+            if body["set"] not in ("A", "B"):
+                raise ValueError("set must be A or B")
+            return ["exam", body["exam"], "--set", body["set"]]
         return ["exam", body["exam"], *seed_args]
     if action == "practice":
         qid = str(body.get("id", ""))
         if not ID_RE.fullmatch(qid) or qid not in {q["id"] for q in bank()}:
             raise ValueError("unknown question")
         return ["practice", qid, *seed_args]
-    if action in ("grade", "end"):
+    if action in ("grade", "end", "restart"):
         return [action]
     if action == "restore":
         return ["restore", "lab-main"]

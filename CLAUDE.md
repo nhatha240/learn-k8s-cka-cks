@@ -84,6 +84,12 @@ make install                    # links bin/lab into ~/.local/bin
   worker kubelet). Exams pick at most one and set it up LAST; otherwise every later setup waits for pods that cannot
   start (this, not RAM, broke the first 17-task exams). Measured 2026-12-04 on 16 GB: a full CKA exam sets up in
   ~50 s and leaves ~1.35 GB free per 2 GB worker.
+- No free points (killer.sh-style, decided 2026-12-04): after each setup, session_setup runs check.sh once
+  (LAB_WAIT_MAX=3) and stores the sub-checks that already pass in session/baseline/N.txt. At grading they are sent
+  as LAB_BASELINE; lib/assert.sh counts them only when every other sub-check passes. Untouched exam: ~4% (was 23%).
+- Fixed exam sets: `lab exam cka|cks --set A|B` = fixed seeds (exam_set_seed; CKA 115/143, CKS 103/151, chosen for
+  minimal overlap). `lab restart` ends the session and sets the same exam/practice up again. Web UI: set picker,
+  "Làm lại từ đầu" button, a notepad under the terminal (localStorage per session).
 - `make test` = host-only tests (tests/exam.sh + web/test_server.py). No VMs needed.
 - Known gotchas: macOS tar needs `COPYFILE_DISABLE=1 --no-xattrs`. Snap-confined multipass on Linux can't read
   host /tmp, so use `$LAB_HOME/tmp`. With pipefail, `cmd | awk '{...; exit}'` dies of SIGPIPE.

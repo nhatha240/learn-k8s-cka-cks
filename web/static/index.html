@@ -41,7 +41,12 @@
           <button type="button" class="exam-card" data-exam="cka" aria-pressed="true"><b>CKA</b><span>Đạt từ 66%</span><em id="bankCka"></em></button>
           <button type="button" class="exam-card" data-exam="cks" aria-pressed="false"><b>CKS</b><span>Đạt từ 67%</span><em id="bankCks"></em></button>
         </div>
-        <label class="seed"><span>Seed <span class="mute">(bỏ trống = đề ngẫu nhiên)</span></span>
+        <div class="set-pick" role="radiogroup" aria-label="Bộ đề">
+          <button type="button" class="set-opt" data-set="" aria-pressed="true">Ngẫu nhiên</button>
+          <button type="button" class="set-opt" data-set="A" aria-pressed="false">Bộ A</button>
+          <button type="button" class="set-opt" data-set="B" aria-pressed="false">Bộ B</button>
+        </div>
+        <label class="seed" id="seedBox"><span>Seed <span class="mute">(bỏ trống = đề ngẫu nhiên)</span></span>
           <input id="seed" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label>
         <button type="button" class="pri big" id="bExam">Bắt đầu thi</button>
         <p class="note">Dựng đề mất 5-15 phút. Đồng hồ chỉ chạy khi mọi bài đã sẵn sàng.</p>
@@ -70,6 +75,10 @@
     <section class="term" aria-label="Terminal">
       <div class="term-bar"><span>ubuntu@lab-main-cp</span><a id="termPop" target="_blank" rel="noopener">Mở cửa sổ riêng ↗</a></div>
       <iframe id="term" title="Terminal vào lab-main-cp"></iframe>
+      <details class="notes" id="notes">
+        <summary>Ghi chú</summary>
+        <textarea id="notepad" spellcheck="false" placeholder="Ghi tên namespace, lệnh hay dùng, câu cần quay lại... (chỉ lưu trong trình duyệt này)"></textarea>
+      </details>
       <p class="term-off" id="termOff" hidden>Terminal chưa sẵn sàng. Chạy <code>lab up</code> rồi mở lại <code>lab web</code>.</p>
     </section>
   </section>

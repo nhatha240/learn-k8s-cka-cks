@@ -13,7 +13,7 @@ const DOMAINS = {
   "system-hardening": "System Hardening", "microservice-vulnerabilities": "Microservice Vulns",
   "supply-chain-security": "Supply Chain", "monitoring-logging-runtime": "Monitoring & Runtime",
 };
-const JOB_TITLES = { exam: "Đang dựng đề thi", practice: "Đang dựng bài luyện", grade: "Đang chấm điểm",
+const JOB_TITLES = { restart: "Đang làm lại từ đầu: dọn phiên cũ rồi dựng lại cùng đề", exam: "Đang dựng đề thi", practice: "Đang dựng bài luyện", grade: "Đang chấm điểm",
   end: "Đang dọn dẹp phiên", restore: "Đang khôi phục cụm về snapshot sạch" };
 const PASS = { cka: 66, cks: 67 };
 
@@ -31,7 +31,7 @@ const domainName = (d) => DOMAINS[d] || d || "";
 const fmt = (s) => { const a = Math.abs(s); return `${Math.floor(a / 3600)}:${String(Math.floor(a % 3600 / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`; };
 
 /** @type {{state: any, cur: number, exam: string, bank: any[], cache: Map<string,string>, jobSeen: number|null, clockSkew: number}} */
-const ui = { state: null, cur: 1, exam: "cka", bank: [], cache: new Map(), jobSeen: Number(sessionStorage.getItem("jobSeen")) || null, clockSkew: 0 };
+const ui = { state: null, cur: 1, exam: "cka", set: "", bank: [], cache: new Map(), jobSeen: Number(sessionStorage.getItem("jobSeen")) || null, clockSkew: 0 };
 
 async function api(path, body) {
   const opts = { headers: { "X-Lab-Token": TOKEN } };
@@ -74,7 +74,7 @@ function renderTop() {
   }
   $("#lede").hidden = true;
   const exam = (s.exam || "").toUpperCase();
-  $("#eyebrow").textContent = s.mode === "exam" ? `Thi thử ${exam} · seed ${s.seed ?? "?"}` : "Luyện tập";
+  $("#eyebrow").textContent = s.mode === "exam" ? `Thi thử ${exam} · ${s.set ? `bộ ${s.set}` : `seed ${s.seed ?? "?"}`}` : "Luyện tập";
   $("#title").textContent = s.mode === "exam" ? `${s.tasks.length} bài, 2 tiếng` : (s.tasks[0]?.id || "Bài luyện");
   const flagged = s.tasks.filter((t) => t.flagged).length;
   const max = s.tasks.reduce((a, t) => a + t.weight, 0);
@@ -83,6 +83,8 @@ function renderTop() {
   stats.append(el("span", {}, el("b", {}, s.graded ? `${Math.floor(100 * got / max)}%` : "–"), "điểm"));
   const busy = ui.state.job.running;
   ctl.append(el("button", { type: "button", class: "main", disabled: busy, onclick: () => run("grade") }, s.graded ? "Chấm lại" : "Chấm điểm"));
+  ctl.append(el("button", { type: "button", disabled: busy, title: "Dọn phiên này rồi dựng lại đúng đề này từ đầu",
+    onclick: (e) => armed(e.currentTarget, "Bấm lần nữa: mất hết bài đang làm", () => run("restart")) }, "Làm lại từ đầu"));
   ctl.append(el("button", { type: "button", disabled: busy, onclick: (e) => armed(e.currentTarget, "Bấm lần nữa để kết thúc", () => run("end")) }, "Kết thúc phiên"));
 }
 
@@ -258,6 +260,7 @@ async function poll() {
   const key = `${sessionKey()}-${s.graded || 0}-${s.tasks.map((t) => `${t.flagged}${t.score?.points}`).join()}`;
   if (key !== lastKey) {
     if (!lastKey.startsWith(sessionKey())) ui.cur = 1;
+    if (!lastKey.startsWith(sessionKey())) loadNotes();
     lastKey = key; renderSide(); renderSheet(); renderTerminal();
   }
 }
@@ -269,14 +272,25 @@ document.addEventListener("click", (e) => {
       .then(() => { c.textContent = "Đã copy"; setTimeout(() => { c.textContent = "Copy"; }, 1400); })
       .catch(() => toast("Không copy được, hãy bôi đen rồi copy", true));
   }
+  const opt = e.target.closest(".set-opt");
+  if (opt) {
+    ui.set = opt.dataset.set;
+    document.querySelectorAll(".set-opt").forEach((b) => b.setAttribute("aria-pressed", String(b === opt)));
+    $("#seedBox").hidden = !!ui.set;
+  }
   const card = e.target.closest(".exam-card");
   if (card) { ui.exam = card.dataset.exam; document.querySelectorAll(".exam-card").forEach((b) => b.setAttribute("aria-pressed", String(b === card))); renderHome(); }
 });
 $("#bExam").addEventListener("click", () => {
   const seed = $("#seed").value.trim();
   if (seed && !/^\d{1,6}$/.test(seed)) { toast("Seed phải là số (tối đa 6 chữ số)", true); return; }
-  run("exam", { exam: ui.exam, seed });
+  run("exam", ui.set ? { exam: ui.exam, set: ui.set } : { exam: ui.exam, seed });
 });
+
+// Notepad (like the exam's): kept per session in this browser only, never sent anywhere
+function notesKey() { return ui.state?.session ? `lab-notes-${sessionKey()}` : null; }
+$("#notepad").addEventListener("input", () => { const k = notesKey(); if (k) localStorage.setItem(k, $("#notepad").value); });
+function loadNotes() { const k = notesKey(); $("#notepad").value = (k && localStorage.getItem(k)) || ""; }
 $("#domainFilter").addEventListener("change", renderPractice);
 
 poll();

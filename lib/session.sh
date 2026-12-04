@@ -27,7 +27,12 @@ session_setup() {
   while read -r n id seed; do
     printf '  setup %2s/%s %-34s' "$n" "$(session_count)" "$id"
     q_exec "$id" cleanup "$seed" "$SESSION_DIR/logs/$n.setup.log" || true
-    if q_exec "$id" setup "$seed" "$SESSION_DIR/logs/$n.setup.log"; then echo " ok"
+    if q_exec "$id" setup "$seed" "$SESSION_DIR/logs/$n.setup.log"; then
+      # baseline: sub-checks that already pass now earn points only once the task is solved (see lib/assert.sh)
+      mkdir -p "$SESSION_DIR/baseline"
+      LAB_WAIT_MAX=3 q_exec "$id" check "$seed" "$SESSION_DIR/logs/$n.baseline.log" || true
+      sed -n 's/^  ✓ //p' "$SESSION_DIR/logs/$n.baseline.log" >"$SESSION_DIR/baseline/$n.txt"
+      echo " ok"
     else echo " FAILED (see $SESSION_DIR/logs/$n.setup.log)"; failed=1; fi
   done < <(while read -r n id seed; do printf '%s %s %s %s\n' "$( [[ $(q_meta "$id" disruptive) == true ]] && echo 1 || echo 0)" "$n" "$id" "$seed"; done <"$SESSION_DIR/tasks" | sort -k1,1n -k2,2n | cut -d' ' -f2-)
   return $failed

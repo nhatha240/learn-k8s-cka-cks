@@ -52,6 +52,11 @@ max_one_disruptive() { [[ $(for id in $(ids_of "$1"); do q_meta "$id" disruptive
 for seed in 1 2 3 7 17 4242 99999; do
   t "seed $seed: at most one disruptive task" max_one_disruptive "$(LAB_HOST_MEM_GB=16 exam_pick cka "$seed")"
 done
+t "set A is seed 115 (cka)" [ "$(exam_set_seed cka A)" = 115 ]
+bad_set() { ! exam_set_seed cka C >/dev/null; }
+t "unknown set is an error" bad_set
+ab_differ() { [[ $(comm -12 <(ids_of "$(LAB_HOST_MEM_GB=16 exam_pick cka 115)" | sort) <(ids_of "$(LAB_HOST_MEM_GB=16 exam_pick cka 143)" | sort) | wc -l) -le 5 ]]; }
+t "cka sets A and B share at most 5 tasks" ab_differ
 unknown_exam_fails() { ! (exam_pick ckad 1) >/dev/null 2>&1; }
 t "unknown exam is an error" unknown_exam_fails
 cks_quota_ok() {   # CKS 16 tasks: largest remainder of 15/15/10/20/20/20 -> 3/2/2/3/3/3

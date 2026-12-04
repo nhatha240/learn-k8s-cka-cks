@@ -17,6 +17,12 @@ exam_domains() {   # exam_domains <cka|cks> -> "domain weight" lines (official c
 # networking drops). There, exams leave out lab-upgrade questions; `lab practice` still runs them one at a time.
 exam_skip_upgrade() { [[ ${LAB_EXAM_UPGRADE:-} != 1 ]] && (( $(host_mem_gb) < 24 )); }
 
+# Fixed exam sets, like a simulator's "A" and "B" sessions: a set is a fixed seed, chosen so A and B overlap as
+# little as the bank allows (CKA 5/17, CKS 4/16 on a 16 GB host). Same set = same tasks and values every time.
+exam_set_seed() {
+  case "$1:$2" in cka:A) echo 115 ;; cka:B) echo 143 ;; cks:A) echo 103 ;; cks:B) echo 151 ;; *) return 1 ;; esac
+}
+
 exam_size()      { case $1 in cka) echo 17 ;; cks) echo 16 ;; esac; }
 exam_pass_mark() { case $1 in cka) echo 66 ;; cks) echo 67 ;; esac; }
 
@@ -64,9 +70,16 @@ exam_pick() {
 }
 
 cmd_exam() {
-  local exam=${1:-} seed="" id tseed
-  [[ $exam == cka || $exam == cks ]] || die "usage: lab exam cka|cks [--seed N]"
-  shift; [[ ${1:-} == --seed ]] && seed=${2:-}
+  local exam=${1:-} seed="" set="" id tseed
+  [[ $exam == cka || $exam == cks ]] || die "usage: lab exam cka|cks [--seed N | --set A|B]"
+  shift
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --seed) seed=${2:-}; shift 2 ;;
+      --set)  set=${2:-}; seed=$(exam_set_seed "$exam" "$set") || die "--set must be A or B"; shift 2 ;;
+      *) die "usage: lab exam cka|cks [--seed N | --set A|B]" ;;
+    esac
+  done
   seed=${seed:-$(( (RANDOM << 15 | RANDOM) % 100000 ))}
   [[ $seed =~ ^[0-9]+$ ]] || die "--seed must be a number"
   local picks; picks=$(exam_pick "$exam" "$seed")
@@ -79,13 +92,29 @@ cmd_exam() {
   ensure_clusters $(awk '{print $1}' <<<"$picks")
   bundle_push
   session_new exam
-  session_set exam "$exam"; session_set seed "$seed"
+  session_set exam "$exam"; session_set seed "$seed"; [[ -n $set ]] && session_set set "$set"
   log "exam $exam (seed $seed): $(wc -l <<<"$picks" | tr -d ' ') tasks - setting up, this takes a while"
   while read -r id tseed; do session_add "$id" "$tseed"; done <<<"$picks"
   session_setup || die "setup failed - see $SESSION_DIR/logs/ ('lab end' cleans up)"
   session_set started "$(date +%s)"; session_set deadline $(( $(date +%s) + EXAM_DURATION ))
   echo; ok "exam started: 2h from now. Pass mark $(exam_pass_mark "$exam")%"
   echo "  lab task [n]  |  lab flag <n>  |  lab time  |  lab grade  |  lab end"
+}
+
+# restart: throw the current session away and set the same tasks up again from scratch (same seed / set / question).
+cmd_restart() {
+  session_active || die "no active session to restart"
+  local mode exam seed set id
+  mode=$(session_get mode); exam=$(session_get exam); seed=$(session_get seed); set=$(session_get set)
+  read -r id _ <<<"$(session_task 1)"
+  [[ $mode == practice ]] && seed=$(awk '$1==1 {print $3}' "$SESSION_DIR/tasks")
+  log "restarting the $mode session from scratch"
+  cmd_end
+  if [[ $mode == exam ]]; then
+    if [[ -n $set ]]; then cmd_exam "$exam" --set "$set"; else cmd_exam "$exam" --seed "$seed"; fi
+  else
+    cmd_practice "$id" --seed "$seed"
+  fi
 }
 
 fmt_dur() { local s=${1#-}; printf '%d:%02d:%02d' $((s/3600)) $((s%3600/60)) $((s%60)); }
@@ -126,18 +155,19 @@ grade_summary() {   # grade_summary <scores-file> <exam>
 history_save() {   # history_save <scores-file>
   local sf=$1 mode exam seed started now f
   mode=$(session_get mode); exam=$(session_get exam); seed=$(session_get seed); started=$(session_get started)
+  local set; set=$(session_get set)
   now=$(date +%s)
   [[ -n $exam ]] || exam=$(q_meta "$(session_task 1 | awk '{print $1}')" exam)
   mkdir -p "$HISTORY_DIR"
   f="$HISTORY_DIR/$(date -u +%Y%m%d-%H%M%S)-$mode-$exam.json"
   awk '{ printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", $1, $2, $3, $4, $5, $6, $7 }' "$sf" |
-  jq -R -s --arg mode "$mode" --arg exam "$exam" --arg seed "$seed" --arg k8s "$K8S_VERSION" \
+  jq -R -s --arg mode "$mode" --arg exam "$exam" --arg seed "$seed" --arg set "$set" --arg k8s "$K8S_VERSION" \
      --argjson started "${started:-null}" --argjson graded "$now" --argjson mark "$(exam_pass_mark "$exam")" '
     [split("\n")[] | select(length>0) | split("\t")
      | {n:(.[0]|tonumber), id:.[1], domain:.[2], weight:(.[3]|tonumber), checks_ok:(.[4]|tonumber),
         checks:(.[5]|tonumber), points:(.[6]|tonumber)}] as $t
     | ($t|map(.weight)|add) as $max | ($t|map(.points)|add) as $tot
-    | {mode:$mode, exam:$exam, seed:($seed|if .=="" then null else tonumber end), k8s:$k8s,
+    | {mode:$mode, exam:$exam, seed:($seed|if .=="" then null else tonumber end), set:(if $set=="" then null else $set end), k8s:$k8s,
        started:$started, graded:$graded,
        duration_s:(if $started then $graded-$started else null end),
        total:$tot, max:$max, percent:(if $max>0 then ($tot*1000/$max|floor)/10 else 0 end),

@@ -41,7 +41,7 @@ q_exec() {
   local id=$1 phase=$2 seed=$3 log=${4:-/dev/stdout} qd rc=0
   qd=$(q_dir "$id")
   with_timeout "${LAB_PHASE_TIMEOUT:-600}" mp_exec "$RUNNER_VM" \
-    env LAB_SEED="$seed" LAB_QID="$id" LAB_QDIR="/opt/lab/$qd" LAB_WAIT_MAX="${LAB_WAIT_MAX:-}" \
+    env LAB_SEED="$seed" LAB_QID="$id" LAB_QDIR="/opt/lab/$qd" LAB_WAIT_MAX="${LAB_WAIT_MAX:-}" LAB_BASELINE="${LAB_BASELINE:-}" \
     bash "/opt/lab/$qd/$phase.sh" >>"$log" 2>&1 || rc=$?
   (( rc == 143 || rc == 137 )) && { echo "TIMEOUT: $phase exceeded ${LAB_PHASE_TIMEOUT:-600}s" >>"$log"; rc=124; }
   return $rc

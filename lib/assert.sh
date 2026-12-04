@@ -2,19 +2,32 @@
 # Grading helpers for check.sh. Grade BEHAVIOUR, never diff YAML.
 #   check "description" <command...>   one scored sub-check
 #   finish                              prints SCORE x/y; exit 0 only if all passed
+#
+# No free points: LAB_BASELINE (set by the host when grading) lists the sub-checks that already passed right after
+# setup, before the candidate did anything ("image unchanged", "other pods not affected", ...). Those count only
+# once every other sub-check passes, so an untouched task scores 0 while a fully solved one scores 100%.
 
-_LAB_PASS=0 _LAB_TOTAL=0
+_LAB_PASS=0 _LAB_TOTAL=0 _LAB_GPASS=0 _LAB_GTOTAL=0
+
+_lab_is_baseline() { [[ -n ${LAB_BASELINE:-} ]] && grep -qxF -- "$1" <<<"$LAB_BASELINE"; }
 
 check() {
-  local desc=$1; shift
-  _LAB_TOTAL=$((_LAB_TOTAL + 1))
-  if "$@" >/dev/null 2>&1; then _LAB_PASS=$((_LAB_PASS + 1)); echo "  ✓ $desc"
-  else echo "  ✗ $desc"; fi
+  local desc=$1 ok=0; shift
+  "$@" >/dev/null 2>&1 && ok=1
+  if _lab_is_baseline "$desc"; then
+    _LAB_GTOTAL=$((_LAB_GTOTAL + 1)); _LAB_GPASS=$((_LAB_GPASS + ok))
+  else
+    _LAB_TOTAL=$((_LAB_TOTAL + 1)); _LAB_PASS=$((_LAB_PASS + ok))
+  fi
+  if (( ok )); then echo "  ✓ $desc"; else echo "  ✗ $desc"; fi
 }
 
 finish() {
-  echo "SCORE $_LAB_PASS/$_LAB_TOTAL"
-  [[ $_LAB_PASS -eq $_LAB_TOTAL && $_LAB_TOTAL -gt 0 ]]
+  local pass=$_LAB_PASS total=$((_LAB_TOTAL + _LAB_GTOTAL))
+  if (( _LAB_PASS == _LAB_TOTAL )); then pass=$((pass + _LAB_GPASS))
+  elif (( _LAB_GPASS > 0 )); then echo "  ($_LAB_GPASS check(s) that already held before you started count only once the task is solved)"; fi
+  echo "SCORE $pass/$total"
+  [[ $pass -eq $total && $total -gt 0 ]]
 }
 
 # ---------- predicates (return 0/1, quiet) ----------
