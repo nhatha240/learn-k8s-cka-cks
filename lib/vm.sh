@@ -61,7 +61,7 @@ mp_exec() {
   local n=$1 rc=0; shift
   vm_ssh "$n" "$@" || rc=$?
   (( rc != 255 )) && return $rc
-  multipass exec "$n" -- "$@" | cat; return "${PIPESTATUS[0]}"
+  multipass exec "$n" -- "$@" </dev/null | cat; return "${PIPESTATUS[0]}"   # never eat a caller's while-read input
 }
 vm_exec()   { local n=$1; shift; mp_exec "$n" "$@"; }
 

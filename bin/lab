@@ -208,8 +208,9 @@ cks_tools() {
     role="worker"; [[ $n == *-cp ]] && role="cp"
     vm_copy "$LAB_ROOT/versions.env" "$n:/tmp/lab-versions.env"
     vm_copy "$LAB_ROOT/cluster/node/cks-tools.sh" "$n:/tmp/lab-cks-tools.sh"
+    # a download hiccup (GitHub, ghcr for the trivy DB) must not block CKA users: warn, 'lab up' retries next time
     vm_sudo "$n" bash /tmp/lab-cks-tools.sh /tmp/lab-versions.env "$role" >>"$LAB_HOME/logs/$n.log" 2>&1 \
-      || die "$n: CKS tools install failed - see $LAB_HOME/logs/$n.log"
+      || warn "$n: CKS tools install failed (CKS tasks may not work) - see $LAB_HOME/logs/$n.log; run 'lab up' again"
   done
 }
 

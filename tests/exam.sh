@@ -57,6 +57,8 @@ bad_set() { ! exam_set_seed cka C >/dev/null; }
 t "unknown set is an error" bad_set
 ab_differ() { [[ $(comm -12 <(ids_of "$(LAB_HOST_MEM_GB=16 exam_pick cka 115)" | sort) <(ids_of "$(LAB_HOST_MEM_GB=16 exam_pick cka 143)" | sort) | wc -l) -le 5 ]]; }
 t "cka sets A and B share at most 5 tasks" ab_differ
+same_set_everywhere() { [[ "$(LAB_HOST_MEM_GB=16 LAB_EXAM_SET=A exam_pick cka 115)" == "$(LAB_HOST_MEM_GB=64 LAB_EXAM_SET=A exam_pick cka 115)" ]]; }
+t "set A is the same exam on a 16 GB and a 64 GB host" same_set_everywhere
 unknown_exam_fails() { ! (exam_pick ckad 1) >/dev/null 2>&1; }
 t "unknown exam is an error" unknown_exam_fails
 cks_quota_ok() {   # CKS 16 tasks: largest remainder of 15/15/10/20/20/20 -> 3/2/2/3/3/3

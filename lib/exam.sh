@@ -15,10 +15,12 @@ exam_domains() {   # exam_domains <cka|cks> -> "domain weight" lines (official c
 }
 # Hosts under 24 GB cannot run lab-main and lab-upgrade together under exam load (5 VMs: swap fills up, VM
 # networking drops). There, exams leave out lab-upgrade questions; `lab practice` still runs them one at a time.
-exam_skip_upgrade() { [[ ${LAB_EXAM_UPGRADE:-} != 1 ]] && (( $(host_mem_gb) < 24 )); }
+# Fixed sets (LAB_EXAM_SET) always leave them out, so set A/B is the same exam on every machine.
+exam_skip_upgrade() { [[ -n ${LAB_EXAM_SET:-} ]] && return 0; [[ ${LAB_EXAM_UPGRADE:-} != 1 ]] && (( $(host_mem_gb) < 24 )); }
 
-# Fixed exam sets, like a simulator's "A" and "B" sessions: a set is a fixed seed, chosen so A and B overlap as
-# little as the bank allows (CKA 5/17, CKS 4/16 on a 16 GB host). Same set = same tasks and values every time.
+# Fixed exam sets, like a simulator's "A" and "B" sessions: a set is a fixed seed over the lab-main questions only
+# (see exam_skip_upgrade), chosen so A and B overlap as little as the bank allows (CKA 5/17, CKS 4/16).
+# Same set = same tasks and values on every machine.
 exam_set_seed() {
   case "$1:$2" in cka:A) echo 115 ;; cka:B) echo 143 ;; cks:A) echo 103 ;; cks:B) echo 151 ;; *) return 1 ;; esac
 }
@@ -76,7 +78,7 @@ cmd_exam() {
   while [[ $# -gt 0 ]]; do
     case $1 in
       --seed) seed=${2:-}; shift 2 ;;
-      --set)  set=${2:-}; seed=$(exam_set_seed "$exam" "$set") || die "--set must be A or B"; shift 2 ;;
+      --set)  set=${2:-}; seed=$(exam_set_seed "$exam" "$set") || die "--set must be A or B"; export LAB_EXAM_SET=$set; shift 2 ;;
       *) die "usage: lab exam cka|cks [--seed N | --set A|B]" ;;
     esac
   done
