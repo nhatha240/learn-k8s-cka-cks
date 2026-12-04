@@ -48,6 +48,10 @@ some_upgrade() { local s; for s in $(seq 1 30); do no_upgrade_ctx "$(LAB_HOST_ME
 t "32 GB host: lab-upgrade questions can be picked" some_upgrade
 forced() { local s; for s in $(seq 1 30); do no_upgrade_ctx "$(LAB_HOST_MEM_GB=16 LAB_EXAM_UPGRADE=1 exam_pick cka "$s")" || return 0; done; return 1; }
 t "16 GB host + LAB_EXAM_UPGRADE=1: lab-upgrade questions can be picked" forced
+max_one_disruptive() { [[ $(for id in $(ids_of "$1"); do q_meta "$id" disruptive; done | grep -c true) -le 1 ]]; }
+for seed in 1 2 3 7 17 4242 99999; do
+  t "seed $seed: at most one disruptive task" max_one_disruptive "$(LAB_HOST_MEM_GB=16 exam_pick cka "$seed")"
+done
 unknown_exam_fails() { ! (exam_pick ckad 1) >/dev/null 2>&1; }
 t "unknown exam is an error" unknown_exam_fails
 cks_quota_ok() {   # CKS 16 tasks: largest remainder of 15/15/10/20/20/20 -> 3/2/2/3/3/3

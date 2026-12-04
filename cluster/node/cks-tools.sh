@@ -73,8 +73,8 @@ CPUQuota=50%
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
-  systemctl enable falco >/dev/null 2>&1
-  systemctl is-active --quiet falco || systemctl restart falco
+  # OFF by default: Falco hooks every syscall (CPU) and holds ~90 MB per worker. The Falco questions start it.
+  systemctl disable --now falco >/dev/null 2>&1 || true
 
   # --- gVisor ---
   # runsc needs its sidecars (gvisor_sentry, ...) in gvisor-bin/ next to it

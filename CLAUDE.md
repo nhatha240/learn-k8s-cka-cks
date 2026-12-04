@@ -68,10 +68,7 @@ make install                    # links bin/lab into ~/.local/bin
   `cluster/kubeadm-patches/`. Every phase has a watchdog (`LAB_PHASE_TIMEOUT`, 600s). Selftest reports `INFRA`
   instead of FAIL when the API is unhealthy. If a CP gets stuck in an overload loop, `lab restore` recovers it.
 - Exam mode lives in `lib/exam.sh`: `exam_pick` (awk, seeded) fills per-domain quotas by largest remainder, max one
-  question per `exclusive:` group. Exams set up ONE task at a time (user decision 2026-12-04: 17 tasks at once
-  overloaded 2 GB workers): `lab goto N` / `lab next` / clicking a task in the web UI submits the current task (graded,
-  then cleaned up) and sets up N; setup time is added back to the deadline. Submitted tasks cannot be redone; per-task
-  scores stay hidden until `lab grade`, which also scores never-opened tasks as 0. The first `lab grade` of a session writes `history/<ts>-<mode>-<exam>.json`.
+  question per `exclusive:` group. The first `lab grade` of a session writes `history/<ts>-<mode>-<exam>.json`.
 - Web UI: `lab web` → `web/server.py` (python3 stdlib only, binds 127.0.0.1, per-run token + Host check, strict CSP).
   It reads session files and runs `bin/lab` for every action (one background job at a time). Static files in
   `web/static/` (no build step, no CDN). Terminal = ttyd (pinned in versions.env) as systemd unit `lab-ttyd` in
@@ -80,6 +77,13 @@ make install                    # links bin/lab into ~/.local/bin
   it is served only under a secret path `/<token>/` (`~/.k8s-exam-lab/ttyd-token`, 0600): blocks DNS-rebinding
   pages and pods on the Multipass network. Never expose ttyd on `/`.
 - `exam_pick` uses its own Park-Miller PRNG, not awk srand/rand (they differ between BSD awk, gawk and mawk).
+- `lab up` runs `cluster/node/tune.sh` on every node: masks unattended-upgrades/apt timers/snapd/multipathd
+  (unattended-upgrade alone took ~470 MB on a worker mid-exam) and pre-pulls every `IMG_*` on the workers. Falco is
+  installed but OFF by default; the 3 Falco questions start it in setup and stop it in cleanup. Re-snapshot after.
+- `disruptive: true` in meta.yaml = the task breaks a shared component (controller-manager, scheduler, CoreDNS, a
+  worker kubelet). Exams pick at most one and set it up LAST; otherwise every later setup waits for pods that cannot
+  start (this, not RAM, broke the first 17-task exams). Measured 2026-12-04 on 16 GB: a full CKA exam sets up in
+  ~50 s and leaves ~1.35 GB free per 2 GB worker.
 - `make test` = host-only tests (tests/exam.sh + web/test_server.py). No VMs needed.
 - Known gotchas: macOS tar needs `COPYFILE_DISABLE=1 --no-xattrs`. Snap-confined multipass on Linux can't read
   host /tmp, so use `$LAB_HOME/tmp`. With pipefail, `cmd | awk '{...; exit}'` dies of SIGPIPE.
@@ -102,7 +106,8 @@ Questions must not be passable from memory:
   until the node/component is healthy again.
 
 ## Question format: `questions/<cka|cks>/<id>/`
-`meta.yaml` (id, exam, domain, weight, difficulty 1-3, context, requires, time_estimate), `params.sh`,
+`meta.yaml` (id, exam, domain, weight, difficulty 1-3, context, requires, time_estimate; optional exclusive, restore,
+disruptive), `params.sh`,
 `task.md`, `setup.sh` (idempotent), `check.sh` (exit 0/1, names the failed sub-check, prints `SCORE x/y`),
 `solution.md` (steps + Vietnamese explanation), `solution.sh`, `cleanup.sh`. Use helpers from `lib/assert.sh`.
 A question ships only if `lab selftest` passes: setup→check FAILS, solution→check PASSES, cleanup→resources gone.

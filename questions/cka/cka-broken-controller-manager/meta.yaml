@@ -7,3 +7,4 @@ context: lab-main
 requires: [kubeadm-node]
 time_estimate: 8m
 exclusive: control-plane-main
+disruptive: true

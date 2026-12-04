@@ -29,13 +29,13 @@ exam_pick() {
   local skip=0; exam_skip_upgrade && skip=1
   pool=$(for id in $(q_all "$exam"); do
     (( skip )) && [[ $(q_meta "$id" context) == lab-upgrade ]] && continue
-    printf '%s %s %s\n' "$id" "$(q_meta "$id" domain)" "$(q_meta "$id" exclusive)"
+    printf '%s %s %s %s\n' "$id" "$(q_meta "$id" domain)" "$(q_meta "$id" exclusive)" "$(q_meta "$id" disruptive)"
   done)
   [[ -n $pool ]] || die "no $exam questions in the bank yet"
   { exam_domains "$exam" | sed 's/^/D /'; printf '%s\n' "$pool" | sed 's/^/Q /'; } |
   awk -v seed="$seed" -v size="$size" '
     $1=="D" { nd++; dn[nd]=$2; dw[nd]=$3; wsum+=$3; next }
-    $1=="Q" { nq++; qid[nq]=$2; qd[nq]=$3; qx[nq]=($4=="" ? "-" : $4); next }
+    $1=="Q" { nq++; qid[nq]=$2; qd[nq]=$3; qx[nq]=($4=="" ? "-" : $4); qb[nq]=($5=="true"); next }
     END {
       rs = seed % 2147483646 + 1                              # own PRNG: srand/rand differ between awks
       for (i=1; i<=nq; i++) r[i]=rnd()                        # one shuffle for the whole pool
@@ -57,7 +57,8 @@ exam_pick() {
     function take(k, d) {
       if ((k in picked) || n>=size) return
       if (qx[k]!="-" && (qx[k] in xused)) return
-      picked[k]=1; if (qx[k]!="-") xused[qx[k]]=1
+      if (qb[k] && nb>0) return                                # at most one task that breaks a shared component
+      picked[k]=1; if (qx[k]!="-") xused[qx[k]]=1; if (qb[k]) nb++
       n++; pick[n]=k; if (d>0) q[d]--
     }'
 }
@@ -79,42 +80,12 @@ cmd_exam() {
   bundle_push
   session_new exam
   session_set exam "$exam"; session_set seed "$seed"
-  log "exam $exam (seed $seed): $(wc -l <<<"$picks" | tr -d ' ') tasks, set up one at a time"
+  log "exam $exam (seed $seed): $(wc -l <<<"$picks" | tr -d ' ') tasks - setting up, this takes a while"
   while read -r id tseed; do session_add "$id" "$tseed"; done <<<"$picks"
-  exam_open 1 || die "setup failed - see $SESSION_DIR/logs/ ('lab end' cleans up)"
+  session_setup || die "setup failed - see $SESSION_DIR/logs/ ('lab end' cleans up)"
   session_set started "$(date +%s)"; session_set deadline $(( $(date +%s) + EXAM_DURATION ))
   echo; ok "exam started: 2h from now. Pass mark $(exam_pass_mark "$exam")%"
-  echo "  Tasks are set up one at a time. Moving on SUBMITS the current task (graded, then removed)."
-  echo "  lab task [n]  |  lab next  |  lab goto <n>  |  lab flag <n>  |  lab time  |  lab grade  |  lab end"
-  echo; session_show_task 1
-}
-
-# goto <n>: submit the current task and set up task n. Setup time is added back to the clock.
-cmd_goto() {
-  session_active || die "no active session"
-  [[ $(session_get mode) == exam ]] || die "goto is for exams (practice has a single task)"
-  [[ -z $(session_get graded) ]] || die "the exam is graded: start a new one with 'lab exam'"
-  local n=${1:-} cur t0 dl
-  [[ $n =~ ^[0-9]+$ && -n $(session_task "$n") ]] || die "usage: lab goto <task number 1-$(session_count)>"
-  cur=$(session_get current)
-  [[ $n == "$cur" ]] && { session_show_task "$n"; return; }
-  task_submitted "$n" && die "task $n was already submitted"
-  t0=$(date +%s)
-  bundle_push
-  [[ -n $cur ]] && ! task_submitted "$cur" && exam_submit "$cur"
-  exam_open "$n" || die "could not set up task $n"
-  dl=$(session_get deadline); [[ -n $dl ]] && session_set deadline $(( dl + $(date +%s) - t0 ))
-  echo; session_show_task "$n"
-}
-cmd_next() {
-  session_active || die "no active session"
-  local cur total n i
-  cur=$(session_get current); total=$(session_count)
-  for i in $(seq 1 "$total"); do
-    n=$(( (cur + i - 1) % total + 1 ))
-    [[ $n != "$cur" ]] && ! task_submitted "$n" && { cmd_goto "$n"; return; }
-  done
-  echo "no other open task: run 'lab grade' to finish"
+  echo "  lab task [n]  |  lab flag <n>  |  lab time  |  lab grade  |  lab end"
 }
 
 fmt_dur() { local s=${1#-}; printf '%d:%02d:%02d' $((s/3600)) $((s%3600/60)) $((s%60)); }

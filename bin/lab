@@ -36,7 +36,6 @@ Cluster:
 
 Practice / exam:
   lab exam cka|cks [--seed N]    start a 2h mock exam (16-17 tasks, same seed = same exam)
-  lab next | lab goto <n>        submit the current task and move on (exams set up one task at a time)
   lab time                       time left in the exam
   lab flag [n]                   toggle a flag on task n (no n: list flagged tasks)
   lab stats                      results history: exams, domains, weakest questions
@@ -186,6 +185,19 @@ wait_ready() {   # wait_ready <cluster> [timeout-seconds]
   ok "$c ready"
 }
 
+# RAM/CPU trimming + image pre-pull on every node of a cluster (cluster/node/tune.sh). Idempotent.
+tune_cluster() {
+  local c=$1 n role
+  for n in $(cluster_nodes "$c"); do
+    [[ $(vm_state "$n") == Running ]] || continue
+    role="worker"; [[ $n == *-cp ]] && role="cp"
+    vm_copy "$LAB_ROOT/versions.env" "$n:/tmp/lab-versions.env"
+    vm_copy "$LAB_ROOT/cluster/node/tune.sh" "$n:/tmp/lab-tune.sh"
+    vm_sudo "$n" bash /tmp/lab-tune.sh /tmp/lab-versions.env "$role" >>"$LAB_HOME/logs/$n.log" 2>&1 \
+      || warn "$n: tuning failed - see $LAB_HOME/logs/$n.log"
+  done
+}
+
 # CKS tooling on lab-main (cluster/node/cks-tools.sh). Idempotent; copies to /tmp so /opt/lab is never touched.
 cks_tools() {
   local n role
@@ -239,7 +251,7 @@ cmd_up() {
   done
   wire_hosts_and_ssh
   merge_kubeconfigs
-  for c in $(targets "${1:-}"); do wait_ready "$c" 900; done
+  for c in $(targets "${1:-}"); do wait_ready "$c" 900; log "$c: trimming background services, pre-pulling images"; tune_cluster "$c"; done
   if [[ " $(targets "${1:-}") " == *" lab-main "* ]]; then
     log "lab-main: CKS tools (falco, trivy, kube-bench, gVisor)"
     cks_tools
@@ -395,24 +407,16 @@ grade_one() {   # grade_one <n> -> prints check output; echoes "x y" score to fd
 cmd_grade() {
   session_active || die "no active session"
   bundle_push
-  local n id seed w x y pts total=0 max=0 sf cur
-  sf="$SESSION_DIR/scores"; mkdir -p "$SESSION_DIR/grade"
-  if [[ $(session_get mode) == exam ]]; then
-    if [[ -z $(session_get graded) ]]; then
-      cur=$(session_get current)
-      [[ -n $cur ]] && ! task_submitted "$cur" && exam_submit "$cur"
-      for n in $(seq 1 "$(session_count)"); do      # never opened = 0 points
-        task_submitted "$n" && continue
-        echo "  ✗ not attempted" >"$SESSION_DIR/grade/$n.txt"; score_write "$n" 0 1; echo "$n" >>"$SESSION_DIR/submitted"
-      done
-    fi
-  else
-    : >"$sf"
-    for n in $(seq 1 "$(session_count)"); do grade_task "$n"; done
-  fi
+  local n id seed w x y pts total=0 max=0 sf
+  sf="$SESSION_DIR/scores"; : >"$sf"; mkdir -p "$SESSION_DIR/grade"
   for n in $(seq 1 "$(session_count)"); do
     read -r id seed <<<"$(session_task "$n")"
-    printf '%s[%s] %s%s\n' "$C_B" "$n" "$id" "$C_0"; cat "$SESSION_DIR/grade/$n.txt" 2>/dev/null
+    w=$(q_meta "$id" weight)
+    printf '%s[%s] %s%s\n' "$C_B" "$n" "$id" "$C_0"
+    grade_one "$n" 3>"$SESSION_DIR/score.tmp" | tee "$SESSION_DIR/grade/$n.txt"
+    read -r x y <"$SESSION_DIR/score.tmp"
+    pts=$(awk -v w="$w" -v x="$x" -v y="$y" 'BEGIN{printf "%.1f", (y>0? w*x/y : 0)}')
+    echo "$n $id $(q_meta "$id" domain) $w $x $y $pts" >>"$sf"
   done
   echo
   printf '%-3s %-34s %-22s %7s %9s\n' '#' TASK DOMAIN CHECKS POINTS
@@ -537,8 +541,6 @@ main() {
     time) cmd_time "$@" ;;
     flag) cmd_flag "$@" ;;
     stats) cmd_stats "$@" ;;
-    goto) cmd_goto "$@" ;;
-    next) cmd_next "$@" ;;
     web) cmd_web "$@" ;;
     task) cmd_task "$@" ;;
     grade) cmd_grade "$@" ;;

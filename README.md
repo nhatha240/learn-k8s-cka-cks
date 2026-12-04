@@ -56,15 +56,12 @@ Máy dưới 24 GB RAM thì `lab-upgrade` chỉ được bật khi câu hỏi c�
 
 ```bash
 lab exam cka                     # 17 câu chia theo tỉ trọng domain, 2 giờ. Thêm --seed N để thi lại đúng đề đó
-lab task 3                       # đọc đề câu 3   (lab task: đọc tất cả)
-lab next                         # NỘP câu đang làm rồi dựng câu kế tiếp (lab goto 5: nhảy tới câu 5)
+lab task 3                       # xem câu 3   (lab task: xem tất cả)
 lab flag 3                       # gắn/bỏ cờ câu 3
 lab time                         # thời gian còn lại
 lab grade                        # chấm: điểm từng câu, theo domain, ĐẠT/TRƯỢT (CKA 66%, CKS 67%)
 lab stats                        # lịch sử: các lần thi, % theo domain, những câu yếu nhất
 ```
-
-Để máy không quá tải, đề được **dựng từng câu một**: cluster chỉ chứa câu đang làm. Chuyển sang câu khác là **nộp** câu hiện tại: câu đó được chấm, dọn khỏi cluster, và không làm lại được. Thời gian dựng câu mới được cộng bù vào đồng hồ. Điểm từng câu chỉ hiện sau `lab grade`.
 
 Đề được chọn theo tỉ trọng chính thức (CKA: Troubleshooting 30%, Cluster Architecture 25%, Services & Networking 20%, Workloads 15%, Storage 10%).
 Câu có thể đụng nhau (cùng sửa kubelet, CoreDNS, StorageClass mặc định, hoặc cùng cần `lab-upgrade`) không bao giờ vào chung một đề.

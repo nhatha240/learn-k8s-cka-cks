@@ -7,3 +7,4 @@ context: lab-main
 requires: []
 time_estimate: 8m
 exclusive: coredns
+disruptive: true
