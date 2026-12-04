@@ -24,8 +24,11 @@ jp()            { k get "$@" 2>/dev/null; }                          # jp <kind>
 jp_eq()         { local want=$1; shift; [[ "$(k get "$@" 2>/dev/null)" == "$want" ]]; }   # jp_eq <value> <get args>
 jp_match()      { local re=$1; shift; [[ "$(k get "$@" 2>/dev/null)" =~ $re ]]; }
 pod_running()   { [[ "$(k get pod "$2" -n "$1" -o jsonpath='{.status.phase}' 2>/dev/null)" == Running ]]; }
-pods_ready()    { k wait -n "$1" --for=condition=Ready pod -l "$2" --timeout="${3:-60s}" >/dev/null 2>&1; }   # pods_ready ns selector
-deploy_ready()  { k rollout status -n "$1" deploy/"$2" --timeout="${3:-90s}" >/dev/null 2>&1; }
+# LAB_WAIT_MAX (seconds, set by `lab grade`): cap every wait. When a candidate submits, the cluster has settled, so a
+# failing criterion should fail fast instead of waiting its full window. Selftest leaves it unset (full windows).
+wait_cap() { local t=${1%s}; [[ -n ${LAB_WAIT_MAX:-} ]] && (( t > LAB_WAIT_MAX )) && t=$LAB_WAIT_MAX; echo "$t"; }
+pods_ready()    { k wait -n "$1" --for=condition=Ready pod -l "$2" --timeout="$(wait_cap "${3:-60s}")s" >/dev/null 2>&1; }   # pods_ready ns selector
+deploy_ready()  { k rollout status -n "$1" deploy/"$2" --timeout="$(wait_cap "${3:-90s}")s" >/dev/null 2>&1; }
 node_ready()    { [[ "$(k get node "$1" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" == True ]]; }
 can_i()         { [[ "$(k auth can-i "$@" 2>/dev/null)" == yes ]]; }  # can_i get pods --as=system:serviceaccount:ns:sa -n ns
 cannot_i()      { [[ "$(k auth can-i "$@" 2>/dev/null)" == no ]]; }
@@ -50,7 +53,7 @@ http_code()  { curl -s -o /dev/null -m 5 -w '%{http_code}' "$@" 2>/dev/null; }
 
 # Wait until a command succeeds (for eventually-consistent checks).
 eventually() {   # eventually <seconds> <command...>
-  local t=$1; shift; local end=$(( $(date +%s) + t ))
+  local t; t=$(wait_cap "$1"); shift; local end=$(( $(date +%s) + t ))
   until "$@" >/dev/null 2>&1; do (( $(date +%s) < end )) || return 1; sleep 2; done
 }
 

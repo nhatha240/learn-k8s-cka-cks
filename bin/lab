@@ -397,7 +397,8 @@ cmd_task() {
 grade_one() {   # grade_one <n> -> prints check output; echoes "x y" score to fd 3
   local n=$1 id seed out x y
   read -r id seed <<<"$(session_task "$n")"
-  out=$(q_exec "$id" check "$seed" 2>&1) || true
+  # the candidate has finished: cap every wait in check.sh (selftest keeps the full windows)
+  out=$(LAB_WAIT_MAX=${LAB_WAIT_MAX:-15} q_exec "$id" check "$seed" 2>&1) || true
   printf '%s\n' "$out" | grep -v '^SCORE' || true
   x=$(printf '%s\n' "$out" | awk '/^SCORE/ {split($2,a,"/"); print a[1]}' | tail -1)
   y=$(printf '%s\n' "$out" | awk '/^SCORE/ {split($2,a,"/"); print a[2]}' | tail -1)

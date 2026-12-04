@@ -48,7 +48,10 @@ session_cleanup() {
   local n id seed
   session_active || return 0
   while read -r n id seed; do
-    printf '  cleanup %-34s' "$id"
-    if q_cleanup "$id" "$seed" "$SESSION_DIR/logs/$n.cleanup.log"; then echo " ok"; else echo " FAILED"; fi
-  done <"$SESSION_DIR/tasks"
+    printf '  cleanup %-34s' "$id"; local t0; t0=$(date +%s)
+    if q_cleanup "$id" "$seed" "$SESSION_DIR/logs/$n.cleanup.log"; then printf ' ok'; else printf ' FAILED'; fi
+    echo " ($(( $(date +%s) - t0 ))s)"
+  # disruptive tasks FIRST: while e.g. the controller-manager is broken no namespace can be deleted,
+  # so every other cleanup would hang until its watchdog fires
+  done < <(while read -r n id seed; do printf '%s %s %s %s\n' "$( [[ $(q_meta "$id" disruptive) == true ]] && echo 0 || echo 1)" "$n" "$id" "$seed"; done <"$SESSION_DIR/tasks" | sort -k1,1n -k2,2n | cut -d' ' -f2-)
 }

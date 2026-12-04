@@ -27,7 +27,9 @@ bundle_push() {
 with_timeout() {
   local t=$1; shift
   "$@" & local pid=$!
-  ( sleep "$t"; kill -TERM "$pid" 2>/dev/null; sleep 5; kill -KILL "$pid" 2>/dev/null ) & local w=$!
+  # the watchdog must not inherit our stdout: when the caller captures it ($(...)), a leftover "sleep" would hold
+  # the pipe open and the caller would wait the full timeout even though the command finished long ago
+  ( sleep "$t"; kill -TERM "$pid" 2>/dev/null; sleep 5; kill -KILL "$pid" 2>/dev/null ) </dev/null >/dev/null 2>&1 & local w=$!
   local rc=0; wait "$pid" || rc=$?
   kill "$w" 2>/dev/null; wait "$w" 2>/dev/null || true
   return $rc
@@ -39,7 +41,7 @@ q_exec() {
   local id=$1 phase=$2 seed=$3 log=${4:-/dev/stdout} qd rc=0
   qd=$(q_dir "$id")
   with_timeout "${LAB_PHASE_TIMEOUT:-600}" mp_exec "$RUNNER_VM" \
-    env LAB_SEED="$seed" LAB_QID="$id" LAB_QDIR="/opt/lab/$qd" \
+    env LAB_SEED="$seed" LAB_QID="$id" LAB_QDIR="/opt/lab/$qd" LAB_WAIT_MAX="${LAB_WAIT_MAX:-}" \
     bash "/opt/lab/$qd/$phase.sh" >>"$log" 2>&1 || rc=$?
   (( rc == 143 || rc == 137 )) && { echo "TIMEOUT: $phase exceeded ${LAB_PHASE_TIMEOUT:-600}s" >>"$log"; rc=124; }
   return $rc
